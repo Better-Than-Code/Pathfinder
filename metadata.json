@@ -1,0 +1,6 @@
+{
+  "name": "Pathfinder AI Mentor",
+  "description": "Your AI companion for personal growth and navigating life's complex decisions. Get structured guidance, daily reflections, and tailored advice.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,98 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,400&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Cormorant Garamond", serif;
+
+  --color-natural-bg: #F9F7F2;
+  --color-natural-text: #4A443F;
+  --color-natural-heading: #2D2A26;
+  --color-natural-border: #E8E1D5;
+  --color-natural-sage: #7C8B72;
+  --color-natural-clay: #D9AE94;
+  --color-natural-sub: #F3F0E9;
+  --color-natural-muted: #8A817C;
+  --color-natural-earth: #EAE5DC;
+}
+
+@layer base {
+  body {
+    @apply bg-natural-bg text-natural-text font-sans;
+  }
+  
+  h1, h2, h3, h4, .serif {
+    @apply font-serif text-natural-heading;
+  }
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
+}
+
+.shadow-soft {
+  box-shadow: 0 4px 20px rgba(74, 68, 63, 0.05);
+}
+
+.card-natural {
+  @apply bg-white border border-natural-border rounded-[32px] shadow-sm;
+}
+
+.markdown-body {
+  @apply break-words;
+}
+.markdown-body p, .markdown-body ul, .markdown-body ol {
+  @apply mb-3;
+}
+.markdown-body p:last-child, .markdown-body ul:last-child, .markdown-body ol:last-child {
+  @apply mb-0;
+}
+.markdown-body ul {
+  @apply list-disc pl-5;
+}
+.markdown-body ol {
+  @apply list-decimal pl-5;
+}
+.markdown-body a {
+  @apply underline font-medium;
+}
+.markdown-body strong {
+  @apply font-bold;
+}
+.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 {
+  @apply font-semibold mt-4 mb-2 font-sans;
+}
+.markdown-body h1 {
+  @apply text-lg;
+}
+.markdown-body h2 {
+  @apply text-base;
+}
+.markdown-body h3 {
+  @apply text-sm;
+}
+.markdown-body blockquote {
+  @apply border-l-2 border-natural-muted pl-4 italic opacity-80 my-2;
+}
+.markdown-body code {
+  @apply bg-black/5 rounded px-1.5 py-0.5 font-mono text-[0.9em];
+}
+.markdown-body pre code {
+  @apply block p-3 bg-black/5 rounded-lg overflow-x-auto my-3;
+}
+.markdown-body li {
+  @apply mb-1;
+}
+.markdown-body table {
+  @apply w-full text-left border-collapse my-3;
+}
+.markdown-body th, .markdown-body td {
+  @apply border border-natural-border px-3 py-2;
+}
+.markdown-body th {
+  @apply bg-natural-sub font-semibold;
+}
+.markdown-body hr {
+  @apply border-t border-natural-border my-4;
+}
