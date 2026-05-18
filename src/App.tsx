@@ -21,6 +21,7 @@ export interface Message {
   timestamp: number;
   isError?: boolean;
   originalPayload?: string;
+  isComplete?: boolean;
 }
 
 type Tab = "home" | "chat" | "growth" | "vault" | "profile";
@@ -53,7 +54,7 @@ export default function App() {
     mentorService.saveActiveSession(messages);
   }, [messages]);
 
-  const handleSendMessage = async (input: string, attachments: Attachment[] = [], overrideMessage?: string) => {
+  const handleSendMessage = async (input: string, attachments: Attachment[] = [], overrideMessage?: string, mood?: string | null) => {
     const userMessage = (overrideMessage || input).trim();
     const currentAttachments = [...attachments];
     
@@ -66,7 +67,7 @@ export default function App() {
     abortControllerRef.current = new AbortController();
 
     try {
-      const response = await mentorService.getAdvice(userMessage, currentAttachments, null, abortControllerRef.current.signal);
+      const response = await mentorService.getAdvice(userMessage, currentAttachments, mood || null, abortControllerRef.current.signal, messages);
       setMessages(prev => [...prev, { role: "mentor", content: response || "The path is unclear. Let us try to rephrase.", timestamp: Date.now() }]);
     } catch (error: any) {
       if (error.name === 'AbortError') return;

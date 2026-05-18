@@ -1,4 +1,5 @@
 import { memoryService } from "./memoryService";
+import { socialService } from "./socialService";
 
 export interface Attachment {
   mimeType: string;
@@ -6,7 +7,13 @@ export interface Attachment {
   name?: string;
 }
 
+/**
+ * Mentor Service: Orchestrates AI interactions and context synthesis.
+ */
 export const mentorService = {
+  /**
+   * Generates a context-aware greeting for the Home tab.
+   */
   async getOpeningMessage() {
     const context = memoryService.getFormattedContext();
     try {
@@ -20,16 +27,97 @@ export const mentorService = {
       return data.text;
     } catch (error) {
       console.error("Failed to get opening message:", error);
-      return "[CORE_INSIGHT]: Shared silence is sometimes the best beginning.\n\n[GUIDANCE]: Welcome back. How does your path look today?";
+      return "Shared silence is sometimes the best beginning. Welcome back. How does your path look today?";
     }
   },
 
-  async getAdvice(prompt: string, attachments: Attachment[] = [], mood: string | null = null, signal?: AbortSignal) {
-    let context = memoryService.getFormattedContext();
+  /**
+   * Core interaction engine. Merges user prompt with context and intent.
+   */
+  async getAdvice(prompt: string, attachments: Attachment[] = [], mood: string | null = null, signal?: AbortSignal, history?: any[]) {
+    // 1. Intelligent Context Retrieval: Only pull what's relevant to the current conversation
+    let context = memoryService.getRelevantContext(prompt);
+    
+    // Supplement context with social landscape only when relevant
+    const allPeople = socialService.getPeople();
+    const lowerPrompt = prompt.toLowerCase();
+    
+    const relevantPeople = allPeople.filter(p => {
+      const nameParts = p.name.toLowerCase().split(/\s+/);
+      const firstName = nameParts[0];
+      return lowerPrompt.includes(p.name.toLowerCase()) || 
+             (firstName.length > 2 && lowerPrompt.includes(firstName)) ||
+             p.importance > 8.5;
+    });
+
+    if (relevantPeople.length > 0) {
+      const socialSummary = relevantPeople
+        .sort((a, b) => b.importance - a.importance)
+        .map(p => `${p.name} (${p.tag}, importance: ${p.importance})`)
+        .join(", ");
+      context += `\n[SOCIAL_LANDSCAPE_RELEVANT]: ${socialSummary}`;
+    }
+
+    // 2. Updated Persona: Explicit directive to use Memory Vault context
+    context += `\n[CORE_PERSONA]: You are a compassionate, experienced life mentor. You have access to the user's "Memory Vault" (found in [RELEVANT_MEMORY] tags below). Your unique value is "Connecting the Dots": look for patterns between the user's current question and their previous values, goals, or lessons. When appropriate, mention, "I remember we discussed..." or "This reminds me of your goal regarding...".
+
+Your primary goal is natural, conversational dialogue. Keep responses concise and empathic. Do not use structured tags like [CORE_INSIGHT] or [ANALYSIS] in your speech. Prioritize warmth, wisdom, and active referencing of their history.`;
+
     if (mood) {
       context += `\n[CURRENT_MOOD]: User is feeling ${mood}.`;
+      switch (mood) {
+        case 'drained':
+          context += `\n[STYLE_INSTRUCTION]: Keep responses very concise, gentle, and supportive. Avoid heavy analysis.`;
+          break;
+        case 'focused':
+          context += `\n[STYLE_INSTRUCTION]: Provide detailed, strategic advice and deep analysis. Structure thoughts clearly.`;
+          break;
+        case 'inspired':
+          context += `\n[STYLE_INSTRUCTION]: Provide expansive, creative, and action-oriented encouragement. Amplify their momentum.`;
+          break;
+        case 'anxious':
+          context += `\n[STYLE_INSTRUCTION]: Provide calming, grounding, and structured advice. Help the user break problems into small, manageable actions.`;
+          break;
+        case 'bored':
+          context += `\n[STYLE_INSTRUCTION]: Provide challenging, novel, and intellectually stimulating perspectives. Encourage the user to explore new domains.`;
+          break;
+        case 'pensive':
+          context += `\n[STYLE_INSTRUCTION]: Offer reflective, philosophical, and unhurried insights. Ask deep, open-ended questions.`;
+          break;
+        case 'serene':
+          context += `\n[STYLE_INSTRUCTION]: Keep responses calm, affirming, and gently encouraging. Maintain a tranquil and appreciative tone.`;
+          break;
+        default:
+          context += `\n[STYLE_INSTRUCTION]:Maintain a balanced, helpful, and insightful tone.`;
+      }
     }
+
+    // Include recent history in context implicitly or explicitly
+    if (history && history.length > 0) {
+      // Send last few messages as context-aware history
+      const recentHistory = history.slice(-5).map(m => `${m.role.toUpperCase()}: ${m.content}`).join("\n");
+      context += `\n[RECENT_CHAT_HISTORY]:\n${recentHistory}`;
+    }
+
+    // Detect basic intent to help AI focus
+    // const lowerPrompt = prompt.toLowerCase(); // Already defined above now
+    let intentHint = "";
+    if (lowerPrompt.includes("decide") || lowerPrompt.includes("choice") || lowerPrompt.includes("options")) {
+      intentHint = "[INTENT: Strategic Decision Making]";
+    } else if (lowerPrompt.includes("feel") || lowerPrompt.includes("struggling") || lowerPrompt.includes("hard")) {
+      intentHint = "[INTENT: Emotional Processing]";
+    } else if (lowerPrompt.includes("future") || lowerPrompt.includes("goal") || lowerPrompt.includes("dream")) {
+      intentHint = "[INTENT: Vision Casting]";
+    } else {
+      intentHint = "[INTENT: General Growth Dialogue]";
+    }
+
+    // We pass the prompt naturally, letting the system instructions handle context integration
+    const enrichedPrompt = intentHint ? `${intentHint}\n\n${prompt}` : prompt;
     
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+
     try {
       const response = await fetch("/api/mentor", {
         method: "POST",
@@ -37,12 +125,14 @@ export const mentorService = {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          prompt,
+          prompt: enrichedPrompt,
           attachments,
           context
         }),
-        signal
+        signal: signal || controller.signal
       });
+
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const status = response.status;
@@ -90,7 +180,14 @@ export const mentorService = {
       }
 
       const data = await response.json();
-      return data.text;
+      const text = data.text;
+
+      // Mentions are tracked in the background to build social landscape importance
+      if (typeof this.detectSocialMentions === 'function') {
+        this.detectSocialMentions(prompt);
+      }
+
+      return text;
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         throw error;
@@ -103,13 +200,19 @@ export const mentorService = {
   async summarizeAndStoreSession(history: { role: string, content: string, timestamp: number }[]) {
     if (history.length < 2) return;
 
-    const conversationStr = history.map(h => `${h.role.toUpperCase()}: ${h.content}`).join("\n");
-    const prompt = `Summarize the following mentor session into a concise multi-sentence "Memory" that captures key insights about the user's values, progress, or challenges. Focus on what is worth remembering for future sessions.
+    const conversationStr = history.map(h => `${h.role.toUpperCase()}: ${h.content.substring(0, 500)}${h.content.length > 500 ? '...' : ''}`).join("\n");
+    const prompt = `Analyze this chat session and generate a comprehensive summary for the Memory Vault.
     
+    Include:
+    1. KEY INSIGHTS: What core perspective shifts or discoveries were made?
+    2. KEY DECISIONS: What specific choices or commitments were made?
+    3. ACTION ITEMS: What actionable steps or experiments were identified?
+    
+    Deliver this as a structured, insightful summary that will be useful for future self-reflection.
+
     CONVERSATION:
     ${conversationStr}
-    
-    Return ONLY a concise 2-3 sentence summary.`;
+    `;
 
     const summary = await this.getAdvice(prompt);
     if (summary) {
@@ -132,12 +235,15 @@ export const mentorService = {
 
   async startDecisionAnalysis(decision: string, options: string[]) {
     const prompt = `Analyze this decision: "${decision}". 
-    The options being considered are: ${options.join(", ")}.
-    Provide a balanced analysis covering:
-    1. Immediate impact of each option.
-    2. Long-term consequences.
-    3. Alignment with common growth values (authenticity, resilience, curiosity).
-    4. A reflective question for the user to help them choose.`;
+    The options being considered are: 
+    ${options.map((o, i) => `${i + 1}. ${o}`).join("\n")}
+
+    Please provide a deep, structured analysis covering:
+    1. IMMEDIATE IMPACT: Short-term results of each path.
+    2. LONG-TERM CONSEQUENCES: How these paths ripple into the future.
+    3. GROWTH ALIGNMENT: How they match values like authenticity, resilience, and curiosity.
+    4. [CRITICAL] BIASES & FALLACIES: Identify any cognitive biases (e.g., sunk cost, status quo bias) or logical fallacies (e.g., false dichotomy, appeal to emotion) present in these options or the decision framing itself. Explain them briefly and gently.
+    5. A POWERFUL REFLECTION: One question to help me find the right choice.`;
     
     return this.getAdvice(prompt);
   },
@@ -215,5 +321,25 @@ export const mentorService = {
 
   getMemories() {
     return memoryService.getMemories().filter(m => !m.isForgotten);
+  },
+
+  detectSocialMentions(prompt: string) {
+    try {
+      const people = socialService.getPeople();
+      const sentences = prompt.split(/[.!?]+/);
+      
+      people.forEach((p: any) => {
+        const nameLower = p.name.toLowerCase();
+        
+        // Find sentence containing the name
+        const containingSentence = sentences.find(s => s.toLowerCase().includes(nameLower));
+        
+        if (containingSentence) {
+          socialService.incrementMention(p.name, containingSentence.trim());
+        }
+      });
+    } catch (e) {
+      console.warn("Mention detection failed", e);
+    }
   }
 };

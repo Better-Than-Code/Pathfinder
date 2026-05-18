@@ -42,6 +42,7 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
   const [isMeditating, setIsMeditating] = useState(false);
   const [showFocusMenu, setShowFocusMenu] = useState(false);
   const [focusItems, setFocusItems] = useState<FocusItem[]>([]);
+  const [activeFocusId, setActiveFocusId] = useState<string | null>(null);
   const [isReflectionSubmitted, setIsReflectionSubmitted] = useState(false);
   
   const [news, setNews] = useState<NewsItem[]>(() => {
@@ -159,7 +160,16 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
 
   const toggleFocusStatus = (id: string) => {
     focusService.toggleFocus(id);
-    setFocusItems(prev => prev.map(i => i.id === id ? { ...i, isActive: !i.isActive } : i));
+    const updatedItems = focusService.getFocusItems();
+    setFocusItems(updatedItems);
+    
+    // If we just activated it, set it as active focus
+    const activatedItem = updatedItems.find(i => i.id === id);
+    if (activatedItem?.isActive) {
+      setActiveFocusId(id);
+    } else if (activeFocusId === id) {
+      setActiveFocusId(null);
+    }
   };
 
   const fetchAlignedNews = async () => {
@@ -216,7 +226,7 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Daily Insight Section */}
         <div className="lg:col-span-4 space-y-6">
-          <section className="bg-natural-sage p-8 rounded-[32px] text-white shadow-lg shadow-natural-sage/10 transition-all duration-500 overflow-hidden">
+          <section className={`bg-natural-sage p-8 rounded-[32px] text-white shadow-lg transition-all duration-500 overflow-hidden ${activeFocusId ? "ring-4 ring-white/30" : "shadow-natural-sage/10"}`}>
             <h2 className="text-[10px] font-bold uppercase tracking-widest mb-4 opacity-80">Daily Insight</h2>
             <p className="text-xl font-serif italic mb-8 leading-relaxed">
               "{reflection || "Clarity is the reward of patience."}"
@@ -384,23 +394,18 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                     moodHistory.map((item) => {
                       const moodConfig = getMoodById(item.content);
                       return (
-                        <div key={item.id} className="flex items-center justify-between p-3 bg-natural-sub/50 rounded-2xl border border-natural-border/50 group">
+                        <div key={item.id} className="flex items-center justify-between p-2.5 rounded-xl border border-natural-border/20 bg-white/50 group hover:bg-white transition-colors">
                           <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-lg ${moodConfig.color}`}>
-                              {moodConfig.icon}
+                            <div className={`p-1.5 rounded-lg ${moodConfig.color} bg-opacity-10 text-current`}>
+                              {cloneElement(moodConfig.icon as React.ReactElement, { size: 14 } as any)}
                             </div>
                             <div>
-                              <p className="text-xs font-black uppercase tracking-wider text-natural-heading mb-0.5">{moodConfig.label}</p>
-                              <div className="flex items-center gap-2 text-[8px] text-natural-muted font-bold">
-                                <div className="flex items-center gap-1">
-                                  {cloneElement(moodConfig.icon as React.ReactElement, { size: 10 } as any)}
-                                  {new Date(item.createdAt).toLocaleDateString()}
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <Clock size={10} />
-                                  {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                </div>
-                              </div>
+                              <p className="text-[10px] font-black uppercase tracking-wider text-natural-heading">
+                                {moodConfig.label}
+                                <span className="ml-2 text-[8px] font-medium opacity-60">
+                                  {new Date(item.createdAt).toLocaleDateString([], { month: 'numeric', day: 'numeric' })} • {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </p>
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
@@ -409,13 +414,13 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                               className={`text-[8px] uppercase tracking-widest font-black transition-colors ${!item.isForgotten ? "text-natural-sage" : "text-natural-muted"}`}
                               title={!item.isForgotten ? "Synced with Mentor" : "Private"}
                             >
-                              {!item.isForgotten ? "Synced" : "Private"}
+                              {!item.isForgotten ? "●" : "○"}
                             </button>
                             <button 
                               onClick={() => deleteMood(item.id)}
-                              className="p-1.5 text-natural-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all"
+                              className="p-1 text-natural-muted hover:text-red-400 opacity-60 group-hover:opacity-100 transition-all"
                             >
-                              <X size={12} />
+                              <X size={10} />
                             </button>
                           </div>
                         </div>
@@ -470,11 +475,6 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
               )}
             </div>
           </section>
-
-          <div className="card-natural p-8 flex flex-col items-center justify-center text-center">
-            <p className="text-natural-muted text-xs uppercase tracking-widest font-bold mb-2">Growth Goal</p>
-            <p className="text-natural-heading font-serif font-medium italic">Practice saying 'No' to non-essentials</p>
-          </div>
         </div>
 
         {/* Reflection Card */}

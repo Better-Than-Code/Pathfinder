@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Plus, Trash2, Book, Shield, FileText, Upload, Sparkles, Search, Filter, Ghost, Eye, Link as LinkIcon, AlertCircle, Loader2, Edit2, Save, X, Bookmark, ChevronDown, ChevronUp, Quote, History, Heart, MessageSquare } from "lucide-react";
+import { Plus, Trash2, Book, Shield, FileText, Upload, Sparkles, Search, Filter, Ghost, Eye, Link as LinkIcon, AlertCircle, Loader2, Edit2, Save, X, Bookmark, ChevronDown, ChevronUp, Quote, History, Heart, MessageSquare, Tag as TagIcon } from "lucide-react";
 import { memoryService, Memory } from "../services/memoryService";
 import { mentorService } from "../services/mentorService";
 import Fuse from "fuse.js";
@@ -10,10 +10,13 @@ export default function MemoryVault() {
   const [memories, setMemories] = useState<Memory[]>([]);
   const [newContent, setNewContent] = useState("");
   const [category, setCategory] = useState<Memory["category"]>("personal");
+  const [subCategory, setSubCategory] = useState("");
+  const [tagsInput, setTagsInput] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [bookData, setBookData] = useState({ title: "", author: "", insight: "", link: "" });
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState<Memory["category"] | "all">("all");
+  const [filterTag, setFilterTag] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   const [isUrlLoading, setIsUrlLoading] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -23,6 +26,8 @@ export default function MemoryVault() {
   const [pendingSummary, setPendingSummary] = useState<{ source: string, content: string } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
+  const [editingTags, setEditingTags] = useState("");
+  const [editingSubCategory, setEditingSubCategory] = useState("");
   const [generatingImageUrl, setGeneratingImageUrl] = useState<string | null>(null);
   const [deletedMemory, setDeletedMemory] = useState<Memory | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -98,6 +103,7 @@ export default function MemoryVault() {
 
   const handleSave = () => {
     let contentToSave = newContent;
+    const tags = tagsInput.split(",").map(t => t.trim()).filter(t => t !== "");
     
     if (category === "book") {
       if (!bookData.title.trim()) return;
@@ -111,7 +117,7 @@ export default function MemoryVault() {
       if (!newContent.trim()) return;
     }
 
-    const memo = memoryService.saveMemory(contentToSave, category);
+    const memo = memoryService.saveMemory(contentToSave, category, tags, subCategory);
     
     setMemories(prev => {
       const exists = prev.find(m => m.id === memo.id);
@@ -122,6 +128,8 @@ export default function MemoryVault() {
     });
     
     setNewContent("");
+    setTagsInput("");
+    setSubCategory("");
     setBookData({ title: "", author: "", insight: "", link: "" });
     setIsAdding(false);
   };
@@ -184,14 +192,23 @@ export default function MemoryVault() {
   const handleStartEdit = (memo: Memory) => {
     setEditingId(memo.id);
     setEditingContent(memo.content);
+    setEditingTags(memo.tags?.join(", ") || "");
+    setEditingSubCategory(memo.subCategory || "");
   };
 
   const handleUpdate = () => {
     if (!editingId || !editingContent.trim()) return;
-    memoryService.updateMemory(editingId, editingContent);
-    setMemories(memories.map(m => m.id === editingId ? { ...m, content: editingContent } : m));
+    const memo = memories.find(m => m.id === editingId);
+    if (!memo) return;
+
+    const tags = editingTags.split(",").map(t => t.trim()).filter(t => t !== "");
+    
+    memoryService.upsertMemory(editingId, editingContent, memo.category, memo.imageUrl, tags, editingSubCategory);
+    setMemories(memories.map(m => m.id === editingId ? { ...m, content: editingContent, tags, subCategory: editingSubCategory } : m));
     setEditingId(null);
     setEditingContent("");
+    setEditingTags("");
+    setEditingSubCategory("");
   };
 
   const handleGenerateImage = (memo: Memory) => {
@@ -330,11 +347,20 @@ export default function MemoryVault() {
     { id: "mood", label: "Moods", icon: <Heart size={14}/>, color: "sage" },
   ];
 
+  const allTags = useMemo(() => {
+    const tags = new Set<string>();
+    memories.forEach(m => {
+      if (m.tags) m.tags.forEach(t => tags.add(t));
+    });
+    return Array.from(tags).sort();
+  }, [memories]);
+
   const filteredMemories = memories
     .filter(m => {
       const matchesSearch = m.content.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesCategory = filterCategory === "all" || m.category === filterCategory;
-      return matchesSearch && matchesCategory;
+      const matchesTag = !filterTag || (m.tags && m.tags.includes(filterTag));
+      return matchesSearch && matchesCategory && matchesTag;
     })
     .sort((a, b) => b.createdAt - a.createdAt);
 
@@ -422,7 +448,7 @@ export default function MemoryVault() {
               <Book className="text-natural-sage" size={18} />
             </div>
             
-            <div className="relative">
+            <div className="relative space-y-4">
               {category === "book" ? (
                 <div className="space-y-3">
                   <div className="relative">
@@ -496,13 +522,40 @@ export default function MemoryVault() {
                   </div>
                 </div>
               ) : (
-                <textarea
-                  ref={textareaRef}
-                  value={newContent}
-                  onChange={(e) => setNewContent(e.target.value)}
-                  placeholder="What should the mentor remember? (e.g., 'I value autonomy over high salary')"
-                  className="w-full text-sm p-5 bg-natural-sub/30 border border-natural-border rounded-2xl focus:outline-none focus:border-natural-sage transition-all h-32 text-natural-text"
-                />
+                <div className="space-y-3">
+                  <textarea
+                    ref={textareaRef}
+                    value={newContent}
+                    onChange={(e) => setNewContent(e.target.value)}
+                    placeholder="What should the mentor remember? (e.g., 'I value autonomy over high salary')"
+                    className="w-full text-sm p-5 bg-natural-sub/30 border border-natural-border rounded-2xl focus:outline-none focus:border-natural-sage transition-all h-32 text-natural-text"
+                  />
+                  
+                  {category !== "mood" && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="relative">
+                        <Bookmark size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-natural-muted" />
+                        <input
+                          type="text"
+                          placeholder="Sub-category"
+                          value={subCategory}
+                          onChange={(e) => setSubCategory(e.target.value)}
+                          className="w-full text-[10px] pl-9 pr-3 py-2 bg-natural-sub/30 border border-natural-border rounded-xl focus:outline-none focus:border-natural-sage transition-all text-natural-text"
+                        />
+                      </div>
+                      <div className="relative">
+                        <TagIcon size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-natural-muted" />
+                        <input
+                          type="text"
+                          placeholder="Tags (comma separated)"
+                          value={tagsInput}
+                          onChange={(e) => setTagsInput(e.target.value)}
+                          className="w-full text-[10px] pl-9 pr-3 py-2 bg-natural-sub/30 border border-natural-border rounded-xl focus:outline-none focus:border-natural-sage transition-all text-natural-text"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
@@ -626,10 +679,51 @@ export default function MemoryVault() {
                 </button>
               ))}
             </div>
+
+            {allTags.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-natural-border/30">
+                <span className="text-[8px] uppercase tracking-widest font-black text-natural-muted flex items-center gap-1 mr-2"><TagIcon size={8}/> Tags:</span>
+                <button
+                  onClick={() => setFilterTag(null)}
+                  className={`px-2 py-1 rounded-md text-[8px] uppercase font-bold tracking-widest transition-all ${
+                    !filterTag ? "bg-natural-sage/20 text-natural-sage" : "text-natural-muted hover:bg-natural-sub"
+                  }`}
+                >
+                  Any
+                </button>
+                {allTags.map(tag => (
+                  <button
+                    key={tag}
+                    onClick={() => setFilterTag(filterTag === tag ? null : tag)}
+                    className={`px-2 py-1 rounded-md text-[8px] uppercase font-bold tracking-widest transition-all ${
+                      filterTag === tag ? "bg-natural-sage text-white" : "bg-natural-sage/10 text-natural-sage hover:bg-natural-sage/20"
+                    }`}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-8">
-            {categories.map(cat => {
+            {filteredMemories.length === 0 ? (
+              <motion.div 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="p-16 border-2 border-dashed border-natural-border/30 rounded-[40px] text-center space-y-4"
+              >
+                <div className="w-16 h-16 bg-natural-sub/30 rounded-full flex items-center justify-center mx-auto text-natural-muted">
+                  <Ghost size={32} />
+                </div>
+                <div className="space-y-2">
+                  <h4 className="text-sm font-black uppercase tracking-widest text-natural-heading">The Vault is Silent</h4>
+                  <p className="text-xs text-natural-muted italic max-w-xs mx-auto leading-relaxed">
+                    Start pinning your principles, lessons, and aspirations using the sidebar. This knowledge will guide your future sessions.
+                  </p>
+                </div>
+              </motion.div>
+            ) : categories.map(cat => {
               const catMemories = filteredMemories.filter(m => m.category === cat.id);
               if (catMemories.length === 0) return null;
               const info = getSectionInfo(cat.id);
@@ -669,10 +763,22 @@ export default function MemoryVault() {
                               <div className="flex justify-between items-start mb-3">
                                 <div className="flex items-center gap-2">
                                   <div className="flex flex-col">
-                                    <span className="text-[8px] uppercase tracking-widest font-black text-natural-muted">{cat.label} Anchor</span>
+                                    <span className="text-[8px] uppercase tracking-widest font-black text-natural-muted">
+                                      {cat.label} Anchor
+                                      {memo.subCategory && <span className="text-natural-sage ml-1 opacity-70">/ {memo.subCategory}</span>}
+                                    </span>
                                     <span className="text-[7px] text-natural-muted/60 font-bold uppercase tracking-widest mt-0.5">
                                       {new Date(memo.createdAt).toLocaleDateString()} • {new Date(memo.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                     </span>
+                                    {memo.tags && memo.tags.length > 0 && (
+                                      <div className="flex flex-wrap gap-1 mt-1.5">
+                                        {memo.tags.map((t, idx) => (
+                                          <span key={idx} className="text-[7px] px-1.5 py-0.5 bg-natural-sage/10 text-natural-sage rounded font-bold uppercase tracking-widest">
+                                            #{t}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
                                   {memo.isForgotten && (
                                     <span className="flex items-center gap-1 text-[8px] uppercase font-bold text-natural-clay bg-natural-clay/10 px-1.5 py-0.5 rounded">
@@ -737,6 +843,28 @@ export default function MemoryVault() {
                                     className={`w-full text-sm p-4 bg-white border ${info.border} rounded-xl focus:outline-none focus:border-natural-sage transition-all h-32 text-natural-text resize-none shadow-inner`}
                                     autoFocus
                                   />
+                                  <div className="grid grid-cols-2 gap-3">
+                                    <div className="relative">
+                                      <Bookmark size={10} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-natural-muted" />
+                                      <input
+                                        type="text"
+                                        placeholder="Sub-category"
+                                        value={editingSubCategory}
+                                        onChange={(e) => setEditingSubCategory(e.target.value)}
+                                        className="w-full text-[9px] pl-8 pr-2 py-1.5 bg-natural-sub/20 border border-natural-border rounded-lg focus:outline-none focus:border-natural-sage transition-all text-natural-text"
+                                      />
+                                    </div>
+                                    <div className="relative">
+                                      <TagIcon size={10} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-natural-muted" />
+                                      <input
+                                        type="text"
+                                        placeholder="Tags"
+                                        value={editingTags}
+                                        onChange={(e) => setEditingTags(e.target.value)}
+                                        className="w-full text-[9px] pl-8 pr-2 py-1.5 bg-natural-sub/20 border border-natural-border rounded-lg focus:outline-none focus:border-natural-sage transition-all text-natural-text"
+                                      />
+                                    </div>
+                                  </div>
                                   <div className="flex justify-end gap-2 text-[9px] uppercase font-bold tracking-widest">
                                     <button onClick={() => setEditingId(null)} className="px-3 py-1.5 bg-natural-sub text-natural-muted rounded-lg hover:bg-natural-earth">Cancel</button>
                                     <button onClick={handleUpdate} className="px-3 py-1.5 bg-natural-heading text-white rounded-lg hover:brightness-110">Save Changes</button>

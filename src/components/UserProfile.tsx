@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { User, Target, Save, CheckCircle2, ChevronRight, AlertCircle, Pencil, Check, X } from "lucide-react";
+import { User, Target, Save, CheckCircle2, ChevronRight, AlertCircle, Pencil, Check, X, Shield, Users, Heart, Bookmark, MessageSquare, Sparkles, Plus, Clock, Trash2 } from "lucide-react";
 import { memoryService, Memory } from "../services/memoryService";
+import { socialService, Person, PersonTag } from "../services/socialService";
 
 export default function UserProfile() {
   const [isSaving, setIsSaving] = useState(false);
@@ -13,58 +14,39 @@ export default function UserProfile() {
     profession: "", 
     location: "",
     relationship: "",
-    children: ""
+    spouseName: "",
+    spouseRole: "",
+    hasChildren: false,
+    childrenCount: "",
+    coreValues: ""
   });
+  const [childrenList, setChildrenList] = useState<{name: string, age: string}[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [newPerson, setNewPerson] = useState<Omit<Person, "id" | "mentionCount">>({
+    name: "",
+    tag: "friend",
+    yearsKnown: 0,
+    frequency: 5,
+    importance: 5,
+    context: "",
+    roleInLife: ""
+  });
+  
+  const [isAddingPerson, setIsAddingPerson] = useState(false);
   const [history, setHistory] = useState("");
   const [shortTerm, setShortTerm] = useState("");
   const [longTerm, setLongTerm] = useState("");
 
+  const [activeTab, setActiveTab] = useState<'individual' | 'social' | 'vision'>('individual');
+  
   const [personalError, setPersonalError] = useState<string | null>(null);
   const [goalError, setGoalError] = useState<string | null>(null);
   
   const [isEditingDemographics, setIsEditingDemographics] = useState(false);
+  const [isEditingRelationships, setIsEditingRelationships] = useState(false);
+  const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
   const [isEditingPast, setIsEditingPast] = useState(false);
   const [isEditingFuture, setIsEditingFuture] = useState(false);
-
-  // Archetypes for Demo
-  const ARCHETYPES = [
-    {
-      name: "The Pivoter",
-      demo: {
-        demographics: { age: "32", profession: "Tech Sales", location: "Chicago, IL", relationship: "Single", children: "None" },
-        history: "Ten years in high-pressure SaaS sales. Achieved financial stability but felt a profound erosion of soul. Recent burnout led to a three-month hiatus. Always loved woodworking but kept it as a weekend distraction.",
-        shortTerm: "Launch an Etsy shop for hand-carved kitchenware and secure a part-time consultancy gig to cover base costs.",
-        longTerm: "Open a physical workshop/café community space where I can teach and create full-time."
-      }
-    },
-    {
-      name: "The Balancing Act",
-      demo: {
-        demographics: { age: "38", profession: "Systems Architect", location: "Seattle, WA", relationship: "Married", children: "2 young kids" },
-        history: "Grew up in a low-income household which fueled an intense drive for security. Reached senior leadership early. Now struggling with the 'presence tax'—being physically home but mentally at the office.",
-        shortTerm: "Establish strict 'digital sunset' at 6 PM and delegate three major project components to junior leads.",
-        longTerm: "Shift into a high-level advisory role or fractional CTO work to reclaim 20 hours a week for family and health."
-      }
-    },
-    {
-      name: "The Global Nomad",
-      demo: {
-        demographics: { age: "24", profession: "Graphic Designer", location: "Lisbon, Portugal", relationship: "In a relationship (long distance)", children: "None" },
-        history: "Finished university during the pandemic. Felt cheated out of 'real world' experience. Sold everything and moved abroad six months ago. Living out of a suitcase but feeling more alive than ever.",
-        shortTerm: "Stabilize monthly recurring revenue to $4k through retainer clients to stop the 'survival mode' anxiety.",
-        longTerm: "Build a location-independent creative agency that employs other digital nomads and funds social impact projects."
-      }
-    }
-  ];
-
-  const applyArchetype = (archetype: typeof ARCHETYPES[0]) => {
-    setDemographics(archetype.demo.demographics);
-    setHistory(archetype.demo.history);
-    setShortTerm(archetype.demo.shortTerm);
-    setLongTerm(archetype.demo.longTerm);
-    setPersonalError(null);
-    setGoalError(null);
-  };
 
   useEffect(() => {
     const memories = memoryService.getMemories();
@@ -76,19 +58,40 @@ export default function UserProfile() {
     const profMatch = personal.match(/Profession: (.*)/);
     const locMatch = personal.match(/Location: (.*)/);
     const relMatch = personal.match(/Relationship: (.*)/);
-    const childMatch = personal.match(/Children: (.*)/);
+    
+    // Structured Data Parsing
+    const spouseNameMatch = personal.match(/SpouseName: (.*)/);
+    const spouseRoleMatch = personal.match(/SpouseRole: (.*)/);
+    const hasChildrenMatch = personal.match(/HasChildren: (.*)/);
+    const childrenCountMatch = personal.match(/ChildrenCount: (.*)/);
+    const childrenListMatch = personal.match(/ChildrenList: \[(.*)\]/);
+    
+    const coreValuesMatch = personal.match(/CoreValues: (.*)/);
     
     // Improved history extraction: skip all metadata lines
     const historyPart = personal.split("[HISTORY]")?.[1]?.trim() || 
-                       personal.replace(/Age:.*\n|Profession:.*\n|Location:.*\n|Relationship:.*\n|Children:.*\n/g, "").trim();
+                       personal.replace(/Age:.*\n|Profession:.*\n|Location:.*\n|Relationship:.*\n|SpouseName:.*\n|SpouseRole:.*\n|HasChildren:.*\n|ChildrenCount:.*\n|ChildrenList:.*\n|CoreValues:.*\n/g, "").trim();
 
     setDemographics({
       age: ageMatch ? ageMatch[1] : "",
       profession: profMatch ? profMatch[1] : "",
       location: locMatch ? locMatch[1] : "",
       relationship: relMatch ? relMatch[1] : "",
-      children: childMatch ? childMatch[1] : ""
+      spouseName: spouseNameMatch ? spouseNameMatch[1] : "",
+      spouseRole: spouseRoleMatch ? spouseRoleMatch[1] : "",
+      hasChildren: hasChildrenMatch ? hasChildrenMatch[1] === "true" : false,
+      childrenCount: childrenCountMatch ? childrenCountMatch[1] : "",
+      coreValues: coreValuesMatch ? coreValuesMatch[1] : ""
     });
+
+    if (childrenListMatch) {
+      try {
+        setChildrenList(JSON.parse(`[${childrenListMatch[1]}]`));
+      } catch (e) {
+        setChildrenList([]);
+      }
+    }
+
     setHistory(historyPart);
 
     // Parse Short & Long term from goal
@@ -97,6 +100,8 @@ export default function UserProfile() {
     
     setShortTerm(shortMatch || (goal && !goal.includes("[LONG-TERM]") ? goal : ""));
     setLongTerm(longMatch);
+
+    setPeople(socialService.getPeople());
   }, []);
 
   const handleSave = () => {
@@ -120,7 +125,10 @@ export default function UserProfile() {
 
     setIsSaving(true);
     
-    const personalContent = `Age: ${demographics.age}\nProfession: ${demographics.profession}\nLocation: ${demographics.location}\nRelationship: ${demographics.relationship}\nChildren: ${demographics.children}\n\n[HISTORY]\n${history}`;
+    // Gather social landscape for memory
+    const socialString = people.map(p => `${p.name} (${p.tag}, ${p.roleInLife || ""}, ${p.context || ""})`).join("; ");
+
+    const personalContent = `Age: ${demographics.age}\nProfession: ${demographics.profession}\nLocation: ${demographics.location}\nRelationship: ${demographics.relationship}\nSpouseName: ${demographics.spouseName}\nSpouseRole: ${demographics.spouseRole}\nHasChildren: ${demographics.hasChildren}\nChildrenCount: ${demographics.childrenCount}\nChildrenList: ${JSON.stringify(childrenList)}\nCoreValues: ${demographics.coreValues}\nSocialLandscape: ${socialString}\n\n[HISTORY]\n${history}`;
     const goalContent = `[SHORT-TERM]\n${shortTerm}\n\n[LONG-TERM]\n${longTerm}`;
 
     const memories = memoryService.getMemories();
@@ -129,282 +137,601 @@ export default function UserProfile() {
 
     memoryService.upsertMemory(personalId, personalContent, "personal");
     memoryService.upsertMemory(goalId, goalContent, "goal");
+    socialService.savePeople(people);
 
     setTimeout(() => {
       setIsSaving(false);
       setShowSuccess(true);
       setIsEditingDemographics(false);
+      setIsEditingRelationships(false);
       setIsEditingPast(false);
       setIsEditingFuture(false);
       setTimeout(() => setShowSuccess(false), 3000);
     }, 800);
   };
 
+  const addChild = () => setChildrenList([...childrenList, { name: "", age: "" }]);
+  const removeChild = (index: number) => setChildrenList(childrenList.filter((_, i) => i !== index));
+  const updateChild = (index: number, field: "name" | "age", value: string) => {
+    const newList = [...childrenList];
+    newList[index][field] = value;
+    setChildrenList(newList);
+  };
+
   return (
-    <div className="space-y-12 pb-20">
-      <header className="space-y-6 py-8 border-b border-natural-border">
-        <div className="space-y-2">
-          <h2 className="text-5xl md:text-6xl serif text-natural-heading italic">Your Foundation</h2>
-          <p className="max-w-2xl text-natural-muted uppercase tracking-widest text-[10px] font-bold leading-relaxed">
-            Refine the core truths Pathfinder uses to guide your journey. Consistency leads to piercing insight.
+    <div className="space-y-16 pb-24">
+      <header className="space-y-6 pt-4 pb-12 border-b border-natural-border/40">
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 text-natural-clay">
+            <Shield size={14} className="fill-current/10" />
+            <span className="text-[10px] uppercase tracking-[0.3em] font-black">Identity Vault</span>
+          </div>
+          <h2 className="text-6xl md:text-7xl serif text-natural-heading italic leading-tight">Foundation</h2>
+          <p className="max-w-xl text-natural-muted text-xs leading-relaxed opacity-80">
+            This is your private core—the fundamental truths that ground your mentorship. 
+            These memories are immutable anchors for your Path.
           </p>
         </div>
-
-        {/* Demo Archetypes */}
-        <div className="pt-4 flex flex-wrap items-center gap-4">
-          <span className="text-[9px] font-black uppercase tracking-[0.2em] text-natural-muted/60">Demo Shifters:</span>
-          {ARCHETYPES.map((arch) => (
+        
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-1 bg-white/50 p-1 rounded-full w-fit border border-natural-border/40">
+          {(['individual', 'social', 'vision'] as const).map((tab) => (
             <button
-              key={arch.name}
-              onClick={() => applyArchetype(arch)}
-              className="px-4 py-2 bg-natural-sub/50 border border-natural-border rounded-full text-[10px] font-bold text-natural-muted hover:border-natural-clay hover:text-natural-clay transition-all hover:bg-white"
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${
+                activeTab === tab 
+                  ? "bg-natural-heading text-white shadow-lg" 
+                  : "text-natural-muted hover:text-natural-heading"
+              }`}
             >
-              {arch.name}
+              {tab === 'individual' ? 'Individual Landscape' : tab === 'social' ? 'Social Tapestry' : 'Vision & Horizon'}
             </button>
           ))}
-          <button 
-            onClick={() => {
-              setDemographics({ age: "", profession: "", location: "", relationship: "", children: "" });
-              setHistory("");
-              setShortTerm("");
-              setLongTerm("");
-            }}
-            className="px-4 py-2 text-[10px] font-bold text-red-400 hover:text-red-600 transition-colors"
-          >
-            Reset
-          </button>
         </div>
       </header>
 
-      <div className="space-y-12">
-        {/* Section 1: Identity & Demographics */}
-        <section className="space-y-8">
-          <div className="flex justify-between items-end">
-            <div className="flex items-center gap-4 text-natural-clay">
-              <div className="p-3 bg-natural-clay/10 rounded-2xl">
-                <User size={24} />
-              </div>
-              <div>
-                <h3 className="text-xl serif text-natural-heading">Identity Profile</h3>
-                <p className="text-[10px] uppercase tracking-widest font-bold text-natural-muted">Age, Place & Purpose</p>
-              </div>
-            </div>
-            {!isEditingDemographics && (
-              <button 
-                onClick={() => setIsEditingDemographics(true)}
-                className="p-2 hover:bg-natural-clay/10 rounded-xl text-natural-clay transition-colors flex items-center gap-2 text-[10px] font-black uppercase tracking-widest"
-              >
-                <Pencil size={14} /> Update Profile
-              </button>
+      <div className="min-h-[400px]">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2 }}
+          >
+            {activeTab === 'individual' && (
+               <div className="max-w-3xl">
+                <section className="space-y-6">
+                  <div className="flex justify-between items-center group">
+                    <h3 className="text-[10px] uppercase tracking-[0.2em] font-black text-natural-muted">The Individual</h3>
+                    <button 
+                      onClick={() => setIsEditingDemographics(!isEditingDemographics)}
+                      className="text-[10px] font-black uppercase text-natural-clay opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
+                    >
+                      {isEditingDemographics ? <X size={12}/> : <Pencil size={12} />} {isEditingDemographics ? "Cancel" : "Refine"}
+                    </button>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className={`card-natural p-6 transition-all duration-500 ${isEditingDemographics ? "ring-2 ring-natural-clay/20 bg-white shadow-xl" : "bg-white/50"}`}>
+                      <div className="space-y-6">
+                        {/* Age */}
+                        <div className="space-y-1">
+                          <label className="text-[9px] uppercase tracking-widest font-bold text-natural-muted/60">Chronicle (Age)</label>
+                          {isEditingDemographics ? (
+                            <input 
+                              type="text"
+                              className="w-full bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-lg serif italic text-natural-heading"
+                              value={demographics.age}
+                              onChange={e => setDemographics(prev => ({ ...prev, age: e.target.value }))}
+                              placeholder="e.g. 34"
+                            />
+                          ) : (
+                            <p className="text-xl serif text-natural-heading">{demographics.age || <span className="text-natural-muted/20">...</span>}</p>
+                          )}
+                        </div>
+                        
+                        {/* Location */}
+                        <div className="space-y-1">
+                          <label className="text-[9px] uppercase tracking-widest font-bold text-natural-muted/60">Current Meridian (Location)</label>
+                          {isEditingDemographics ? (
+                            <input 
+                              type="text"
+                              className="w-full bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-lg serif italic text-natural-heading"
+                              value={demographics.location}
+                              onChange={e => setDemographics(prev => ({ ...prev, location: e.target.value }))}
+                              placeholder="e.g. Kyoto, Japan"
+                            />
+                          ) : (
+                            <p className="text-xl serif text-natural-heading">{demographics.location || <span className="text-natural-muted/20">...</span>}</p>
+                          )}
+                        </div>
+
+                        {/* Profession */}
+                        <div className="space-y-1">
+                          <label className="text-[9px] uppercase tracking-widest font-bold text-natural-muted/60">Lifework (Profession)</label>
+                          {isEditingDemographics ? (
+                            <input 
+                              type="text"
+                              className="w-full bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-lg serif italic text-natural-heading"
+                              value={demographics.profession}
+                              onChange={e => setDemographics(prev => ({ ...prev, profession: e.target.value }))}
+                              placeholder="e.g. Independent Craft"
+                            />
+                          ) : (
+                            <p className="text-xl serif text-natural-heading">{demographics.profession || <span className="text-natural-muted/20">...</span>}</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Section 3: Core Values / Unyielding Principles */}
+                <section className="space-y-4 pt-4">
+                  <div className="flex justify-between items-center group">
+                    <h3 className="text-[10px] uppercase tracking-[0.2em] font-black text-natural-muted">Unyielding Principles</h3>
+                  </div>
+                  <div className={`card-natural p-8 transition-all duration-500 bg-natural-heading text-white/90 selection:bg-white/20 select-none`}>
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-2">
+                          <Sparkles size={10} className="text-natural-sage" />
+                          <label className="text-[8px] uppercase tracking-[0.3em] font-black text-white/40">The Compass</label>
+                        </div>
+                        {isEditingDemographics ? (
+                          <textarea 
+                            className="w-full bg-white/5 border border-white/10 p-4 focus:outline-none focus:border-natural-sage rounded-2xl text-[10px] text-white resize-none h-32 placeholder:text-white/20 font-bold uppercase tracking-widest"
+                            value={demographics.coreValues}
+                            onChange={e => setDemographics(prev => ({ ...prev, coreValues: e.target.value }))}
+                            placeholder="What values are non-negotiable? Integrity? Freedom? Service? List your core pillars..."
+                          />
+                        ) : (
+                          <p className="text-xs uppercase tracking-[0.1em] font-black leading-loose text-center py-4">
+                            {demographics.coreValues || "DEFINE YOUR CORE VALUES TO ANCHOR YOUR MENTOR"}
+                          </p>
+                        )}
+                      </div>
+                  </div>
+                </section>
+               </div>
             )}
-          </div>
+            {activeTab === 'social' && (
+               <div className="max-w-3xl space-y-12">
+                <section className="space-y-6">
+                  <div className="flex justify-between items-center group">
+                    <h3 className="text-[10px] uppercase tracking-[0.2em] font-black text-natural-muted">The Tapestry</h3>
+                    <button 
+                      onClick={() => setIsEditingRelationships(!isEditingRelationships)}
+                      className="text-[10px] font-black uppercase text-natural-clay opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
+                    >
+                      {isEditingRelationships ? <X size={12}/> : <Pencil size={12} />} {isEditingRelationships ? "Cancel" : "Refine"}
+                    </button> 
+                  </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div className={`card-natural p-6 space-y-3 transition-all ${isEditingDemographics ? "ring-2 ring-natural-clay/20 bg-white" : "bg-white/50"}`}>
-              <div className="flex justify-between items-center">
-                <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted italic serif">Age</label>
-                {!isEditingDemographics && demographics.age && <Check size={10} className="text-natural-sage" />}
-              </div>
-              {isEditingDemographics ? (
-                <input 
-                  type="text"
-                  className="w-full bg-transparent border-none p-0 focus:ring-0 text-xl serif text-natural-heading"
-                  value={demographics.age}
-                  onChange={e => setDemographics(prev => ({ ...prev, age: e.target.value }))}
-                  placeholder="e.g. 28"
-                  autoFocus
-                />
-              ) : (
-                <p className="text-xl serif text-natural-heading min-h-[28px]">{demographics.age || <span className="text-natural-muted/20 italic">...</span>}</p>
-              )}
-            </div>
-            <div className={`card-natural p-6 space-y-3 transition-all ${isEditingDemographics ? "ring-2 ring-natural-clay/20 bg-white" : "bg-white/50"}`}>
-              <div className="flex justify-between items-center">
-                <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted italic serif">Location</label>
-                {!isEditingDemographics && demographics.location && <Check size={10} className="text-natural-sage" />}
-              </div>
-              {isEditingDemographics ? (
-                <input 
-                  type="text"
-                  className="w-full bg-transparent border-none p-0 focus:ring-0 text-xl serif text-natural-heading"
-                  value={demographics.location}
-                  onChange={e => setDemographics(prev => ({ ...prev, location: e.target.value }))}
-                  placeholder="City, Country"
-                />
-              ) : (
-                <p className="text-xl serif text-natural-heading min-h-[28px]">{demographics.location || <span className="text-natural-muted/20 italic">...</span>}</p>
-              )}
-            </div>
-            <div className={`card-natural p-6 space-y-3 transition-all ${isEditingDemographics ? "ring-2 ring-natural-clay/20 bg-white" : "bg-white/50"}`}>
-              <div className="flex justify-between items-center">
-                <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted italic serif">Focus / Profession</label>
-                {!isEditingDemographics && demographics.profession && <Check size={10} className="text-natural-sage" />}
-              </div>
-              {isEditingDemographics ? (
-                <input 
-                  type="text"
-                  className="w-full bg-transparent border-none p-0 focus:ring-0 text-xl serif text-natural-heading"
-                  value={demographics.profession}
-                  onChange={e => setDemographics(prev => ({ ...prev, profession: e.target.value }))}
-                  placeholder="e.g. Architect"
-                />
-              ) : (
-                <p className="text-xl serif text-natural-heading min-h-[28px]">{demographics.profession || <span className="text-natural-muted/20 italic">...</span>}</p>
-              )}
-            </div>
-            <div className={`card-natural p-6 space-y-3 transition-all ${isEditingDemographics ? "ring-2 ring-natural-clay/20 bg-white" : "bg-white/50"}`}>
-              <div className="flex justify-between items-center">
-                <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted italic serif">Relationship Status</label>
-                {!isEditingDemographics && demographics.relationship && <Check size={10} className="text-natural-sage" />}
-              </div>
-              {isEditingDemographics ? (
-                <input 
-                  type="text"
-                  className="w-full bg-transparent border-none p-0 focus:ring-0 text-xl serif text-natural-heading"
-                  value={demographics.relationship}
-                  onChange={e => setDemographics(prev => ({ ...prev, relationship: e.target.value }))}
-                  placeholder="Married, Single, etc."
-                />
-              ) : (
-                <p className="text-xl serif text-natural-heading min-h-[28px]">{demographics.relationship || <span className="text-natural-muted/20 italic">...</span>}</p>
-              )}
-            </div>
-            <div className={`card-natural p-6 space-y-3 transition-all ${isEditingDemographics ? "ring-2 ring-natural-clay/20 bg-white" : "bg-white/50"}`}>
-              <div className="flex justify-between items-center">
-                <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted italic serif">Dependents / Children</label>
-                {!isEditingDemographics && demographics.children && <Check size={10} className="text-natural-sage" />}
-              </div>
-              {isEditingDemographics ? (
-                <input 
-                  type="text"
-                  className="w-full bg-transparent border-none p-0 focus:ring-0 text-xl serif text-natural-heading"
-                  value={demographics.children}
-                  onChange={e => setDemographics(prev => ({ ...prev, children: e.target.value }))}
-                  placeholder="e.g. 2 children"
-                />
-              ) : (
-                <p className="text-xl serif text-natural-heading min-h-[28px]">{demographics.children || <span className="text-natural-muted/20 italic">...</span>}</p>
-              )}
-            </div>
-          </div>
-        </section>
+                  <div className="space-y-4">
+                    <div className={`card-natural p-8 transition-all duration-500 ${isEditingRelationships ? "ring-2 ring-natural-clay/20 bg-white shadow-xl" : "bg-white/50"}`}>
+                      <div className="space-y-8">
+                        {/* Relationship */}
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-2">
+                            <Heart size={10} className="text-natural-clay" />
+                            <label className="text-[9px] uppercase tracking-widest font-bold text-natural-muted/60">Partner (Anchor)</label>
+                          </div>
+                          {isEditingRelationships ? (
+                            <div className="space-y-4">
+                              <input 
+                                type="text"
+                                className="w-full bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-lg serif italic text-natural-heading"
+                                value={demographics.relationship}
+                                onChange={e => setDemographics(prev => ({ ...prev, relationship: e.target.value }))}
+                                placeholder="Married, Partnership, etc."
+                              />
+                              <div className="space-y-2">
+                                <input 
+                                  type="text"
+                                  placeholder="Partner Name"
+                                  className="w-full bg-natural-sub/30 border border-natural-border p-2 focus:outline-none focus:border-natural-clay rounded-xl text-xs"
+                                  value={demographics.spouseName}
+                                  onChange={e => setDemographics(prev => ({ ...prev, spouseName: e.target.value }))}
+                                />
+                                <textarea 
+                                  className="w-full bg-natural-sub/30 border border-natural-border p-3 focus:outline-none focus:border-natural-clay rounded-xl text-[10px] text-natural-text resize-none h-20 placeholder:italic"
+                                  value={demographics.spouseRole}
+                                  onChange={e => setDemographics(prev => ({ ...prev, spouseRole: e.target.value }))}
+                                  placeholder="Their role in your life, nature of the bond..."
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <p className="text-xl serif text-natural-heading">{demographics.relationship || <span className="text-natural-muted/20 italic">Unspecified</span>}</p>
+                              {demographics.spouseName && (
+                                <div className="bg-natural-clay/5 p-3 rounded-xl border border-natural-clay/10">
+                                  <p className="text-xs font-bold text-natural-clay">{demographics.spouseName}</p>
+                                  {demographics.spouseRole && <p className="text-[11px] leading-relaxed text-natural-muted italic mt-1">{demographics.spouseRole}</p>}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          {/* Section 2: The Past (History) */}
-          <section className="space-y-6 group">
-            <div className="flex justify-between items-end">
-              <div className="flex items-center gap-4 text-natural-clay">
-                <div className="p-3 bg-natural-clay/10 rounded-2xl">
-                  <ChevronRight size={24} className="rotate-180" />
-                </div>
-                <div>
-                  <h3 className="text-xl serif text-natural-heading">The Past</h3>
-                  <p className="text-[10px] uppercase tracking-widest font-bold text-natural-muted">Significant history & defining events</p>
-                </div>
-              </div>
-              {!isEditingPast && (
-                <button 
-                  onClick={() => setIsEditingPast(true)}
-                  className="p-2 hover:bg-natural-clay/10 rounded-xl text-natural-clay transition-colors flex items-center gap-2 text-[10px] font-black uppercase tracking-widest"
-                >
-                  <Pencil size={14} /> Refine History
-                </button>
-              )}
-            </div>
-            
-            <div 
-              className={`
-                card-natural p-0 overflow-hidden transition-all relative min-h-80
-                ${personalError ? "border-red-200 bg-red-50/10" : ""}
-                ${isEditingPast ? "ring-2 ring-natural-clay/10" : ""}
-              `}
-            >
-              {isEditingPast ? (
-                <textarea
-                  className="w-full h-80 p-8 bg-transparent border-none focus:ring-0 text-natural-heading serif text-lg leading-relaxed placeholder:text-natural-muted/30 resize-none"
-                  value={history}
-                  onChange={e => {
-                    setPersonalError(null);
-                    setHistory(e.target.value);
-                  }}
-                  placeholder="What significant life events brought you to this moment?"
-                />
-              ) : (
-                <div onClick={() => setIsEditingPast(true)} className="p-8 h-80 overflow-y-auto serif text-lg text-natural-heading leading-relaxed whitespace-pre-wrap opacity-90 hover:opacity-100 transition-opacity cursor-pointer">
-                  {history || <span className="text-natural-muted/30 italic">No history defined. Sharing your past helps Pathfinder recognize patterns in your present.</span>}
-                </div>
-              )}
-            </div>
-          </section>
+                        {/* Children */}
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-2">
+                            <Users size={10} className="text-natural-clay" />
+                            <label className="text-[9px] uppercase tracking-widest font-bold text-natural-muted/60">Descendants (Legacy)</label>
+                          </div>
+                          {isEditingRelationships ? (
+                            <div className="space-y-4">
+                              <div className="flex items-center gap-4">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input 
+                                    type="checkbox"
+                                    className="accent-natural-clay"
+                                    checked={demographics.hasChildren}
+                                    onChange={e => setDemographics(prev => ({ ...prev, hasChildren: e.target.checked }))}
+                                  />
+                                  <span className="text-[10px] uppercase font-bold text-natural-muted">Has Children</span>
+                                </label>
+                                {demographics.hasChildren && (
+                                  <input 
+                                    type="text"
+                                    className="bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-xs w-20"
+                                    value={demographics.childrenCount}
+                                    onChange={e => setDemographics(prev => ({ ...prev, childrenCount: e.target.value }))}
+                                    placeholder="Count"
+                                  />
+                                )}
+                              </div>
 
-          {/* Section 3: Future Intentions */}
-          <section className="space-y-6 group">
-            <div className="flex justify-between items-end">
-              <div className="flex items-center gap-4 text-natural-sage">
-                <div className="p-3 bg-natural-sage/10 rounded-2xl">
-                  <Target size={24} />
-                </div>
-                <div>
-                  <h3 className="text-xl serif text-natural-heading">Future Intentions</h3>
-                  <p className="text-[10px] uppercase tracking-widest font-bold text-natural-muted">Short and long-term vision</p>
-                </div>
-              </div>
-              {!isEditingFuture && (
-                <button 
-                  onClick={() => setIsEditingFuture(true)}
-                  className="p-2 hover:bg-natural-sage/10 rounded-xl text-natural-sage transition-colors flex items-center gap-2 text-[10px] font-black uppercase tracking-widest"
-                >
-                  <Pencil size={14} /> Adjust Vision
-                </button>
-              )}
-            </div>
-            
-            <div 
-              className={`
-                card-natural p-0 overflow-hidden transition-all relative min-h-[420px]
-                ${goalError ? "border-red-200 bg-red-50/10" : ""}
-                ${isEditingFuture ? "ring-2 ring-natural-sage/10" : ""}
-              `}
-            >
-              <div className="flex flex-col h-full divide-y divide-natural-border">
-                {/* Short Term */}
-                <div className="p-8 space-y-4">
-                  <label className="text-[9px] uppercase tracking-widest font-black text-natural-sage block">Short-Term (3-6 Months)</label>
-                  {isEditingFuture ? (
-                    <textarea
-                      className="w-full h-32 bg-transparent border-none p-0 focus:ring-0 text-natural-heading serif text-lg leading-relaxed placeholder:text-natural-muted/30 resize-none"
-                      value={shortTerm}
-                      onChange={e => {
-                        setGoalError(null);
-                        setShortTerm(e.target.value);
-                      }}
-                      placeholder="What is your immediate focus?"
-                    />
-                  ) : (
-                    <p className="serif text-lg text-natural-heading leading-relaxed h-32 overflow-y-auto whitespace-pre-wrap">{shortTerm || "Not defined"}</p>
-                  )}
-                </div>
-                {/* Long Term */}
-                <div className="p-8 space-y-4">
-                  <label className="text-[9px] uppercase tracking-widest font-black text-natural-sage block">Long-Term (1-5 Years)</label>
-                  {isEditingFuture ? (
-                    <textarea
-                      className="w-full h-32 bg-transparent border-none p-0 focus:ring-0 text-natural-heading serif text-lg leading-relaxed placeholder:text-natural-muted/30 resize-none"
-                      value={longTerm}
-                      onChange={e => {
-                        setGoalError(null);
-                        setLongTerm(e.target.value);
-                      }}
-                      placeholder="Where do you see yourself in the distant horizon?"
-                    />
-                  ) : (
-                    <p className="serif text-lg text-natural-heading leading-relaxed h-32 overflow-y-auto whitespace-pre-wrap">{longTerm || "Not defined"}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
+                              {demographics.hasChildren && (
+                                <div className="space-y-2">
+                                  {childrenList.map((child, idx) => (
+                                    <div key={`edit-child-${idx}`} className="flex gap-2 items-center bg-natural-sub/30 p-2 rounded-lg border border-natural-border">
+                                      <input 
+                                        type="text"
+                                        placeholder="Name"
+                                        className="flex-1 bg-white border border-natural-border p-1.5 rounded text-[10px] outline-none"
+                                        value={child.name}
+                                        onChange={e => updateChild(idx, "name", e.target.value)}
+                                      />
+                                      <input 
+                                        type="text"
+                                        placeholder="Age"
+                                        className="w-12 bg-white border border-natural-border p-1.5 rounded text-[10px] outline-none"
+                                        value={child.age}
+                                        onChange={e => updateChild(idx, "age", e.target.value)}
+                                      />
+                                      <button onClick={() => removeChild(idx)} className="text-natural-muted hover:text-red-400 p-1">
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                  <button 
+                                    onClick={addChild}
+                                    className="w-full py-2 border border-dashed border-natural-border rounded-lg text-[10px] font-bold text-natural-muted hover:text-natural-clay hover:bg-white transition-all flex items-center justify-center gap-1"
+                                  >
+                                    <Plus size={12} /> Add Child Record
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <p className="text-xl serif text-natural-heading">
+                                {demographics.hasChildren ? `${demographics.childrenCount || childrenList.length} Descendants` : <span className="text-natural-muted/20 italic">None or not specified</span>}
+                              </p>
+                              {childrenList.length > 0 && (
+                                <div className="grid grid-cols-1 gap-2">
+                                  {childrenList.map((child, idx) => (
+                                    <div key={`view-child-${idx}`} className="bg-natural-sage/5 p-2 rounded-lg border border-natural-sage/10 flex justify-between items-center">
+                                      <span className="text-[11px] font-bold text-natural-heading">{child.name || "Anonymous Child"}</span>
+                                      <span className="text-[9px] text-natural-muted uppercase font-black">{child.age} Years</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Social Root / Structured Social Circle */}
+                <section className="space-y-6 pt-6 border-t border-natural-border/30">
+                  <div className="flex justify-between items-center">
+                    <div className="flex items-center gap-2">
+                      <Users size={10} className="text-natural-clay" />
+                      <label className="text-[9px] uppercase tracking-widest font-bold text-natural-muted/60">Social Landscape (Mentions & Importance)</label>
+                    </div>
+                    <button 
+                      onClick={() => setIsAddingPerson(true)}
+                      className="text-[8px] font-black uppercase text-natural-clay bg-natural-clay/10 px-2 py-1 rounded hover:bg-natural-clay/20 transition-all flex items-center gap-1"
+                    >
+                      <Plus size={10} /> Add Person
+                    </button>
+                  </div>
+
+                  <AnimatePresence>
+                    {isAddingPerson && (
+                      <motion.div 
+                        key="add-person-form"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="space-y-3 bg-natural-sub/30 p-4 rounded-xl border border-natural-border/40 overflow-hidden"
+                      >
+                        <input 
+                          type="text"
+                          placeholder="Full Name"
+                          className="w-full bg-white border border-natural-border p-2 rounded text-xs focus:ring-1 focus:ring-natural-clay outline-none"
+                          value={newPerson.name}
+                          onChange={e => setNewPerson(prev => ({ ...prev, name: e.target.value }))}
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <select 
+                            className="bg-white border border-natural-border p-2 rounded text-xs outline-none"
+                            value={newPerson.tag}
+                            onChange={e => setNewPerson(prev => ({ ...prev, tag: e.target.value as PersonTag }))}
+                          >
+                            <option value="family">Family</option>
+                            <option value="friend">Friend</option>
+                            <option value="acquaintance">Acquaintance</option>
+                          </select>
+                          <input 
+                            type="number"
+                            placeholder="Years Known"
+                            className="bg-white border border-natural-border p-2 rounded text-xs outline-none"
+                            value={newPerson.yearsKnown || ""}
+                            onChange={e => setNewPerson(prev => ({ ...prev, yearsKnown: parseInt(e.target.value) || 0 }))}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <label className="text-[7px] uppercase font-black text-natural-muted">Frequency (1-10)</label>
+                              <input 
+                              type="range" min="1" max="10"
+                              className="w-full accent-natural-clay"
+                              value={newPerson.frequency}
+                              onChange={e => setNewPerson(prev => ({ ...prev, frequency: parseInt(e.target.value) }))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[7px] uppercase font-black text-natural-muted">Initial Importance (1-10)</label>
+                              <input 
+                              type="range" min="1" max="10"
+                              className="w-full accent-natural-sage"
+                              value={newPerson.importance}
+                              onChange={e => setNewPerson(prev => ({ ...prev, importance: parseInt(e.target.value) }))}
+                              />
+                            </div>
+                        </div>
+                        <textarea 
+                          placeholder="Context / Role in your life..."
+                          className="w-full bg-white border border-natural-border p-2 rounded text-[10px] h-16 resize-none outline-none"
+                          value={newPerson.context}
+                          onChange={e => setNewPerson(prev => ({ ...prev, context: e.target.value }))}
+                        />
+                        <input 
+                          type="text"
+                          placeholder="Role in Life (e.g. Mentor, Anchor)..."
+                          className="w-full bg-white border border-natural-border p-2 rounded text-[10px] outline-none"
+                          value={newPerson.roleInLife || ""}
+                          onChange={e => setNewPerson(prev => ({ ...prev, roleInLife: e.target.value }))}
+                        />
+                        {newPerson.tag === "family" && (
+                        <input 
+                          type="text"
+                          placeholder="Family Role (e.g. Mother, Brother, Spouse)..."
+                          className="w-full bg-white border border-natural-border p-2 rounded text-[10px] outline-none"
+                          value={newPerson.familyRole || ""}
+                          onChange={e => setNewPerson(prev => ({ ...prev, familyRole: e.target.value }))}
+                        />
+                        )}
+                        <div className="flex justify-end gap-2 pt-2">
+                          <button onClick={() => setIsAddingPerson(false)} className="text-[9px] font-bold uppercase text-natural-muted hover:text-natural-heading">Cancel</button>
+                          <button 
+                            onClick={() => {
+                              if (!newPerson.name.trim()) return;
+                              const p = socialService.addPerson(newPerson);
+                              setPeople([...people, p]);
+                              
+                              const role = newPerson.roleInLife?.toLowerCase() || "";
+                              if (role.includes("son") || role.includes("daughter") || role.includes("child")) {
+                                setChildrenList([...childrenList, { name: newPerson.name, age: "0" }]);
+                              }
+
+                              setIsAddingPerson(false);
+                              setNewPerson({ name: "", tag: "friend", yearsKnown: 0, frequency: 5, importance: 5, context: "", roleInLife: "" });
+                            }}
+                            className="text-[9px] font-bold uppercase py-1.5 px-4 bg-natural-clay text-white rounded hover:brightness-110"
+                          >
+                            Save Connection
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <div className="space-y-3">
+                    {people.length === 0 && !isAddingPerson && (
+                      <p className="text-[10px] italic text-natural-muted/40 text-center py-4 border border-dashed border-natural-border rounded-xl">No connections defined yet. Start building your social landscape.</p>
+                    )}
+                    {[...people].sort((a, b) => b.importance - a.importance).map((person) => (
+                      <div key={person.id || person.name} className="flex flex-col">
+                        <div className="flex items-center gap-4 group">
+                          <div className={`w-1 rounded-full self-stretch ${
+                            person.tag === "family" ? "bg-natural-clay" : 
+                            person.tag === "friend" ? "bg-natural-sage" : 
+                            "bg-natural-muted/30"
+                          }`} />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex justify-between items-center mb-1">
+                              <h4 className="text-xs serif font-bold text-natural-heading truncate flex items-center gap-2">
+                                {person.name}
+                                <span className={`text-[7px] uppercase tracking-tighter px-1 rounded ${
+                                  person.tag === "family" ? "bg-natural-clay/10 text-natural-clay" : 
+                                  person.tag === "friend" ? "bg-natural-sage/10 text-natural-sage" : 
+                                  "bg-natural-muted/10 text-natural-muted"
+                                }`}>
+                                  {person.tag}
+                                </span>
+                              </h4>
+                              <span className="text-[8px] font-bold text-natural-muted uppercase tabular-nums">
+                                {person.yearsKnown}Y Known • {person.mentionCount} Mentions
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-1.5 bg-natural-sub/50 rounded-full overflow-hidden shadow-inner">
+                                <motion.div 
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${(person.importance / 10) * 100}%` }}
+                                  className={`h-full transition-colors duration-500 shadow-[0_0_8px_rgba(0,0,0,0.1)] ${
+                                    person.importance > 8.5 ? "bg-natural-clay shadow-natural-clay/20" :
+                                    person.importance > 6.5 ? "bg-natural-sage shadow-natural-sage/20" :
+                                    person.importance > 4 ? "bg-natural-muted shadow-natural-muted/20" :
+                                    "bg-natural-border"
+                                  }`}
+                                />
+                              </div>
+                              <span className="text-[8px] font-black text-natural-muted/60 flex items-center gap-1">
+                                {person.importance > 8 && <Heart size={8} className="text-natural-clay fill-current" />}
+                                {person.importance.toFixed(1)}
+                              </span>
+                            </div>
+                            {person.context && <p className="text-[9px] italic text-natural-muted/70 mt-1.5 truncate group-hover:whitespace-normal group-hover:overflow-visible group-hover:line-clamp-none transition-all">{person.context}</p>}
+                            {person.relationshipGoals && <p className="text-[9px] text-natural-clay mt-1.5 font-medium truncate group-hover:whitespace-normal group-hover:overflow-visible group-hover:line-clamp-none transition-all">Goal: {person.relationshipGoals}</p>}
+                          </div>
+                          <button 
+                            onClick={() => setEditingPersonId(editingPersonId === person.id ? null : person.id)}
+                            className="text-natural-muted/20 hover:text-natural-clay transition-all p-1"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          <button 
+                            onClick={() => {
+                              socialService.deletePerson(person.id);
+                              setPeople(people.filter(p => p.id !== person.id));
+                            }}
+                            className="text-natural-muted/20 hover:text-red-400 p-1"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                          {editingPersonId === person.id && (
+                            <div className="mt-2 p-4 bg-natural-sub/30 rounded-lg space-y-2 border border-natural-border">
+                              <input 
+                                type="text"
+                                className="w-full bg-white border border-natural-border p-2 rounded text-xs"
+                                value={person.roleInLife || ""}
+                                onChange={e => {
+                                  const updated = { ...person, roleInLife: e.target.value };
+                                  socialService.updatePerson(person.id, updated);
+                                  setPeople(people.map(p => p.id === person.id ? updated : p));
+                                }}
+                                placeholder="Role in Life (e.g. Mentor)..."
+                              />
+                              {person.tag === "family" && (
+                                <input 
+                                  type="text"
+                                  className="w-full bg-white border border-natural-border p-2 rounded text-xs"
+                                  value={person.familyRole || ""}
+                                  onChange={e => {
+                                    const updated = { ...person, familyRole: e.target.value };
+                                    socialService.updatePerson(person.id, updated);
+                                    setPeople(people.map(p => p.id === person.id ? updated : p));
+                                  }}
+                                  placeholder="Family Role (e.g. Mother)..."
+                                />
+                              )}
+                              <input 
+                                type="text"
+                                className="w-full bg-white border border-natural-border p-2 rounded text-xs"
+                                value={person.relationshipGoals || ""}
+                                onChange={e => {
+                                  const updated = { ...person, relationshipGoals: e.target.value };
+                                  socialService.updatePerson(person.id, updated);
+                                  setPeople(people.map(p => p.id === person.id ? updated : p));
+                                }}
+                                placeholder="Relationship Goal (e.g. Deepen bond)..."
+                              />
+                            </div>
+                          )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+               </div>
+            )}
+            {activeTab === 'vision' && (
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-16">
+                 {/* Past section content */}
+                 <section className="space-y-6">
+                    <div className="flex justify-between items-center group">
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] font-black text-natural-muted">The Past (History)</h3>
+                      <button 
+                      onClick={() => setIsEditingPast(!isEditingPast)}
+                      className="text-[10px] font-black uppercase text-natural-clay opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
+                    >
+                      {isEditingPast ? <X size={12}/> : <Pencil size={12} />} {isEditingPast ? "Cancel" : "Refine"}
+                    </button>
+                    </div>
+                    <div className={`card-natural p-8 ${isEditingPast ? "ring-2 ring-natural-clay/20" : ""}`}>
+                      {isEditingPast ? (
+                        <textarea 
+                          className="w-full h-64 bg-transparent resize-none focus:outline-none serif text-sm text-natural-heading"
+                          value={history}
+                          onChange={e => setHistory(e.target.value)}
+                        />
+                      ) : (
+                        <p className="serif text-sm text-natural-heading leading-relaxed">{history || "Reflect on your history..."}</p>
+                      )}
+                    </div>
+                 </section>
+
+                 {/* Future section content */}
+                 <section className="space-y-6">
+                    <div className="flex justify-between items-center group">
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] font-black text-natural-muted">The Future (Vision)</h3>
+                      <button 
+                      onClick={() => setIsEditingFuture(!isEditingFuture)}
+                      className="text-[10px] font-black uppercase text-natural-clay opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
+                    >
+                      {isEditingFuture ? <X size={12}/> : <Pencil size={12} />} {isEditingFuture ? "Cancel" : "Refine"}
+                    </button>
+                    </div>
+                    <div className={`card-natural p-8 ${isEditingFuture ? "ring-2 ring-natural-sage/20" : ""}`}>
+                      {isEditingFuture ? (
+                        <textarea 
+                          className="w-full h-64 bg-transparent resize-none focus:outline-none serif text-sm text-natural-heading"
+                          value={shortTerm}
+                          onChange={e => setShortTerm(e.target.value)}
+                          placeholder="Short term goal..."
+                        />
+                      ) : (
+                        <p className="serif text-sm text-natural-heading leading-relaxed">{shortTerm || "Focus for the next phase..."}</p>
+                      )}
+                      <div className="mt-4 pt-4 border-t border-natural-border">
+                        {isEditingFuture ? (
+                            <textarea 
+                            className="w-full h-32 bg-transparent resize-none focus:outline-none serif text-sm text-natural-heading"
+                            value={longTerm}
+                            onChange={e => setLongTerm(e.target.value)}
+                            placeholder="Long term vision..."
+                          />
+                        ) : (
+                            <p className="serif text-sm text-natural-muted leading-relaxed">{longTerm || "Your long-term horizon..."}</p>
+                        )}
+                      </div>
+                    </div>
+                 </section>
+               </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       {/* Floating Save Action */}

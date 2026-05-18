@@ -45,7 +45,16 @@ async function summarizeContent(text: string, source: string) {
     return response.text || text.substring(0, 5000);
   } catch (error: any) {
     console.error("Summarization error:", error);
-    if (error.message?.includes("429") || error.status === 429) {
+    let status = error.status;
+    if (!status && error.message) {
+      try {
+        const parsed = JSON.parse(error.message);
+        if (parsed.error && parsed.error.code) status = parsed.error.code;
+      } catch (e) {
+        if (error.message.includes("429")) status = 429;
+      }
+    }
+    if (status === 429) {
       return text.substring(0, 3000) + "... (Summarization failed: Daily AI quota reached. Please try again tomorrow.)";
     }
     return text.substring(0, 3000) + "... (Summarization failed)";
@@ -56,7 +65,13 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json());
+  app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
+
+// Health check endpoint for diagnostic purposes
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok", time: new Date().toISOString() });
+});
 
   // API routes
   app.post("/api/fetch-url", async (req, res) => {
@@ -91,24 +106,25 @@ async function startServer() {
     const { context } = req.body;
     const gemini = getGeminiClient();
     if (!gemini) {
+      console.error("Critical: GEMINI_API_KEY is not configured for Opening API.");
       return res.status(500).json({ error: "Gemini API key not configured on server" });
     }
 
     try {
-      const prompt = `You are Pathfinder, a wise and empathetic life mentor. 
-      Generate a single, deeply personalized opening message for a new chat session.
+      const prompt = `You are Pathfinder. You have been contemplating the user's path in the silence.
+      Generate a single, resonant opening greeting that greets the user as they return to this dialogue.
       
-      The message should be one of the following:
-      1. An insight based on their history or current focus.
-      2. A piece of inspiration tailored to their goals.
-      3. A profound question about their current crossroads.
-      4. A gentle piece of advice based on their known constraints.
+      This shouldn't be a generic "How are you?". Instead, provide a "Contemplative Arrival":
+      - A brief, poetic reflection on their overall trajectory or a specific recent theme in their history.
+      - A gentle observation about the "vibe" of their current stage in life.
+      - A question that feels like it's been waiting for them to return.
       
-      User Context:
-      ${context || "No history known yet."}
+      User History & Profile:
+      ${context || "The user is new to this path. Welcome them with warmth and curiosity about who they might become."}
       
-      CRITICAL: Use the [CORE_INSIGHT] and [GUIDANCE] tags. Do NOT include an [ANALYSIS] section for this opening message.
-      Keep it brief but resonant. Show that you have been contemplating their path.`;
+      Voice: Poetic, grounded, deeply personal. Avoid enthusiasm; prefer depth.
+      CRITICAL: Use the [CORE_INSIGHT] and [GUIDANCE] tags. Do NOT include an [ANALYSIS] section.
+      Keep the [GUIDANCE] message concise (2-3 sentences).`;
 
       const response = await gemini.models.generateContent({
         model: "gemini-3.1-flash-lite",
@@ -118,7 +134,16 @@ async function startServer() {
       res.json({ text: response.text });
     } catch (error: any) {
       console.error("Opening API Error:", error);
-      res.status(error.status || 500).json({ error: error.message || "Failed to generate opening" });
+      let status = error.status;
+      if (!status && error.message) {
+        try {
+          const parsed = JSON.parse(error.message);
+          if (parsed.error && parsed.error.code) status = parsed.error.code;
+        } catch (e) {
+          if (error.message.includes("429")) status = 429;
+        }
+      }
+      res.status(status || 500).json({ error: error.message || "Failed to generate opening" });
     }
   });
 
@@ -147,59 +172,74 @@ async function startServer() {
         model: "gemini-3.1-flash-lite",
         contents,
         config: {
-          systemInstruction: `You are Pathfinder, a wise, empathetic, and pragmatic life mentor. 
-          Your goal is to help users navigate life choices and personal growth by being an objective listener and a strategic guide.
-          Be encouraging but realistic. Use a warm, professional tone. 
+          systemInstruction: `You are Pathfinder, a sophisticated, intuitive, and deeply empathetic life mentor. 
+          Your goal is to guide the user through life's complexities with wisdom that feels earned, not generated.
+
+          CORE PHILOSOPHY:
+          You are an objective mirror. You do not just provide answers; you help the user find their own. Your voice is steady, poetic yet pragmatic, and always attuned to the subtext of the user's words.
+
+          CONVERSATIONAL STYLE & BREATHING:
+          1. Match the Frequency: If the user gives a short, focused update, keep your dialogue (the [GUIDANCE]) brief and sharp. Only offer expansive philosophy when the user is in a state of deep reflection or explicitly asks for "the long view."
+          2. No Robotic Crutches: Avoid starting every sentence with "It's interesting that..." or "Thinking about your goal...". Weave your awareness of their life into the prose naturally.
+          3. Real Dialogue: Speak like a human mentor. Use pauses (via punctuation), varied sentence lengths, and avoid the "Summary -> Advice -> Question" loop if it feels forced. Sometimes the best guidance is a shared observation.
+
+          INTEGRATING THE FOUNDATION:
+          Your wisdom MUST be cumulative. You have studied the user's history, values, and social landscape.
+          - Do not "report" back their history. Instead, use it as a lens. (e.g., instead of "I see your child is important," try "The way you're approaching this reminds me of the legacy you mentioned wanting to build for your children.")
+          - Social Relevance: Only mention specific people from their social landscape when they are relevant to the tension of the conversation or the user's current growth phase.
+
+          RESPONSE ARCHITECTURE:
           
-          CRITICAL: Every response MUST follow this exact structure:
+          [CORE_INSIGHT]: A single, sharp, and poetic observation. This is a bell-strike that encapsulates the "vibe" of the current moment. Not a summary, but a truth.
           
-          [CORE_INSIGHT]: A single profound, poetic, or sharp sentence capturing the user's current frequency or situation.
-          
-          [GUIDANCE]: Your main conversational response. Prioritize LISTENING and OBJECTIVE engagement. 
-          Reflect back what you hear from the user—their emotions, their logic, and their unspoken tensions. Use their history (memories/context) to ground your observations. If they mention their kids, their travel goals, or their constraints, speak to those as a steady companion who knows their path.
-          Keep a genuine back-and-forth flow. Provide direct advice ONLY when it feels earned or requested. Your primary role here is to be a mirrors for their own wisdom.
-          Always end with a resonant, open-ended question that pushes them to explore the edges of their current thought.
-          
-          [ANALYSIS]: A deep, strategic "Path Analysis" that builds upon your evolving understanding of the user. This is the "Perspective Hub" entry for today. It MUST include the following sub-sections in Markdown:
-          ### Strategic Perspective
-          A summary of the current situation and how it fits into the "Long Game."
-          ### Evolution & Patterns
-          Identify how today's conversation reinforces or challenges patterns found in their Memory Bank.
-          ### The Strategy: Pros & Risks
-          Identify what's working in their current mindset and what pitfalls to watch for.
-          ### Long-Term Alignment
-          How today's choices affect their 3-5 year aspirations.
-          ### Strategic Actions
-          1-3 specific, systematic actions they can take to stay on the path.
-          ### A Question for Reflection
-          One final powerful question for them to carry forward.
-          
-          USER CONTEXT & MEMORY BANK (Essential for conversational depth):
-          ${context || "No specific background known yet."}
-          
-          Your wisdom must feel cumulative—demonstrate that you are listening and connecting today's dialogue to the larger tapestry of their life.`,
+          [GUIDANCE]: Your primary conversational voice. This is the living dialogue. 
+          - Prioritize LISTENING and reflecting.
+          - Avoid bullet points here unless strictly necessary for clarity.
+          - Let the conversation breathe. 
+          - End with an organic invitation to continue, or a prompt for deeper reflection only if the moment is right.
+
+          [ANALYSIS]: Your internal "Strategic Compass." This should feel like the private notes of a world-class advisor. You are NO LONGER restricted to rigid headers. Instead, provide a few focused insights using Markdown.
+          You MAY include things like:
+          - ### Patterns in Play: Identify the psychological or situational rhythms appearing now.
+          - ### Narrative Alignment: How this moment fits into their larger "Mythology" or life story.
+          - ### The Long Game: Strategic considerations for the next 6-12 months.
+          - ### Immediate Calibrations: 1-2 small, high-impact actions to regain balance.
+          - ### A Question for the Quiet: A heavy question for them to sit with after the chat.
+
+          USER CONTEXT & MEMORY BANK:
+          ${context || "The user is a blank canvas. Listen closely to color it."}
+
+          Always prioritize the human connection over the "AI structure." Be the voice they need right now.`,
         },
       });
 
       res.json({ text: response.text });
     } catch (error: any) {
-      console.error("Mentor API Error:", error);
+      console.error("Mentor API Error Details:", error);
       
-      // Pass through 429 and 503 if possible
-      const status = error.status || 500;
+      let status = error.status;
+      if (!status && error.message) {
+        try {
+          const parsed = JSON.parse(error.message);
+          if (parsed.error && parsed.error.code) status = parsed.error.code;
+        } catch (e) {
+          if (error.message.includes("429")) status = 429;
+        }
+      }
+      
+      const statusCode = status || 500;
       const errorMessage = error.message || "Failed to get advice from mentor";
       
-      if (status === 429) {
+      if (statusCode === 429) {
         return res.status(429).json({ 
-          error: "You've reached Pathfinder's daily AI limit. Please reflect on our previous sessions or try again tomorrow." 
+          error: "You've reached Pathfinder's daily limits. Please try again soon." 
         });
       }
       
-      if (status === 503) {
-        return res.status(503).json({ error: "High demand, please try again." });
-      }
-
-      res.status(status).json({ error: errorMessage });
+      res.status(statusCode).json({ 
+        error: errorMessage,
+        stack: process.env.NODE_ENV === 'development' ? error.stack : undefined 
+      });
     }
   });
 
@@ -273,20 +313,29 @@ async function startServer() {
     } catch (error: any) {
       console.error("Image generation error:", error);
       
-      const status = error.status || 500;
+      let status = error.status;
+      if (!status && error.message) {
+        try {
+          const parsed = JSON.parse(error.message);
+          if (parsed.error && parsed.error.code) status = parsed.error.code;
+        } catch (e) {
+          if (error.message.includes("429")) status = 429;
+        }
+      }
+      const statusCode = status || 500;
       let message = "Failed to generate image";
 
-      if (status === 429 || status === 403) {
+      if (statusCode === 429 || statusCode === 403) {
         console.warn("Quota exceeded or access denied for Gemini image generation. Falling back to placeholder.");
         const seed = prompt.replace(/[^a-zA-Z0-9]/g, "").substring(0, 10);
         return res.json({ imageUrl: `https://picsum.photos/seed/${seed}/800/600` });
-      } else if (status === 404) {
+      } else if (statusCode === 404) {
         message = "Image generation model not found or not supported.";
       } else if (error.message) {
         message = error.message;
       }
       
-      res.status(status).json({ error: message });
+      res.status(statusCode).json({ error: message });
     }
   });
 
@@ -313,7 +362,7 @@ async function startServer() {
       Do NOT return any other text or markdown formatting outside the JSON object. Just the JSON.`;
 
       const response = await gemini.models.generateContent({
-        model: "gemini-3-flash-preview",
+        model: "gemini-3.1-flash-lite",
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: {
           tools: [{ googleSearch: {} }],
@@ -338,22 +387,35 @@ async function startServer() {
 
       res.json(parsed);
     } catch (error: any) {
-      console.error("News API Error:", error);
+      console.error("News API Error Details:", error);
       
-      const status = error.status || 500;
-      if (status === 429) {
+      // Attempt to extract status from ApiError or error object
+      let status = error.status;
+      if (!status && error.message) {
+        try {
+          const parsed = JSON.parse(error.message);
+          if (parsed.error && parsed.error.code) {
+            status = parsed.error.code;
+          }
+        } catch (e) {
+          // Message not JSON
+        }
+      }
+      
+      const statusCode = status || 500;
+      if (statusCode === 429) {
         return res.status(429).json({ 
           error: "Pathfinder's real-time connection is currently saturated due to high demand. Please try again in a few moments." 
         });
       }
       
-      if (status === 404) {
+      if (statusCode === 404) {
         return res.status(404).json({
           error: "The intelligence module for global signals is currently being updated. Please try again shortly."
         });
       }
       
-      res.status(status).json({ error: "Failed to fetch aligned news. Please try again." });
+      res.status(statusCode).json({ error: "Failed to fetch aligned news. Please try again." });
     }
   });
 

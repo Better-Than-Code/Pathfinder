@@ -1,9 +1,27 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle, TrendingUp, Brain, Database, Sparkles, MessageSquare, History, Activity, ChevronRight, Star } from "lucide-react";
+import { CheckCircle, TrendingUp, Brain, Database, Sparkles, MessageSquare, History, Activity, ChevronRight, Star, Clock, Compass } from "lucide-react";
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { memoryService, Memory } from "../services/memoryService";
 import { mentorService } from "../services/mentorService";
+import { focusService, FocusItem } from "../services/focusService";
 import { getMoodById } from "../constants";
+
+const moodToValue: Record<string, number> = {
+  serene: 5,
+  focused: 4,
+  neutral: 3,
+  pensive: 2,
+  drained: 1
+};
+
+const valueToMood: Record<number, string> = {
+  5: "Serene",
+  4: "Focused",
+  3: "Neutral",
+  2: "Pensive",
+  1: "Drained"
+};
 
 interface GrowthStats {
   totalReflections: number;
@@ -25,11 +43,19 @@ export default function GrowthTab() {
   });
 
   const [moodTrend, setMoodTrend] = useState<Memory[]>([]);
+  const [chartData, setChartData] = useState<any[]>([]);
   const [recentInsights, setRecentInsights] = useState<Memory[]>([]);
+  const [strategicMoves, setStrategicMoves] = useState<Memory[]>([]);
+  const [activeFocus, setActiveFocus] = useState<FocusItem | null>(null);
 
   useEffect(() => {
     const memories = memoryService.getMemories();
     const history = mentorService.getSessionHistory();
+    const focus = focusService.getFocusItems();
+    
+    if (focus.length > 0) {
+      setActiveFocus(focus[0]);
+    }
     
     const books = memories.filter(m => m.category === "book").length;
     const lessons = memories.filter(m => m.category === "lesson").length;
@@ -45,8 +71,19 @@ export default function GrowthTab() {
       sessionCount: history.length
     });
 
-    setMoodTrend(moods.slice(0, 7));
-    setRecentInsights(memories.filter(m => ["wisdom", "lesson"].includes(m.category)).slice(0, 3));
+    const recentMoods = moods.slice(0, 7);
+    setMoodTrend(recentMoods);
+
+    const data = [...recentMoods].reverse().map(m => ({
+      date: new Date(m.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' }),
+      value: moodToValue[m.content] || 3,
+      mood: getMoodById(m.content).label
+    }));
+    setChartData(data);
+
+    // Dynamic filtering for wisdom and strategy
+    setRecentInsights(memories.filter(m => m.category === "wisdom" && !m.tags?.includes("decision-lab")).slice(0, 4));
+    setStrategicMoves(memories.filter(m => m.tags?.includes("decision-lab")).slice(0, 3));
   }, []);
 
   return (
@@ -94,6 +131,58 @@ export default function GrowthTab() {
             </div>
           </div>
 
+          <div className="h-48 w-full mb-10">
+            {chartData.length > 1 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorMood" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#7c9082" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="#7c9082" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" opacity={0.5} />
+                  <XAxis 
+                    dataKey="date" 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fontSize: 9, fontWeight: 700, fill: '#6B7280' }}
+                    dy={10}
+                  />
+                  <YAxis 
+                    hide 
+                    domain={[0, 6]}
+                  />
+                  <Tooltip 
+                    contentStyle={{ 
+                      borderRadius: '16px', 
+                      border: '1px solid #7c908220', 
+                      boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.05)',
+                      fontSize: '10px',
+                      fontFamily: 'inherit'
+                    }} 
+                    labelStyle={{ fontWeight: 900, marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.1em' }}
+                    itemStyle={{ color: '#7c9082', fontWeight: 600 }}
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey="value" 
+                    name="Mood Level"
+                    stroke="#7c9082" 
+                    strokeWidth={3}
+                    fillOpacity={1} 
+                    fill="url(#colorMood)" 
+                    animationDuration={1500}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-natural-muted/30 italic text-sm border border-dashed border-natural-border rounded-3xl">
+                Insufficient data for rhythm visualization.
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap gap-4 items-center justify-between">
             {moodTrend.length > 0 ? (
               moodTrend.map((m, i) => {
@@ -125,58 +214,90 @@ export default function GrowthTab() {
         <div className="lg:col-span-7 space-y-6">
           <div className="flex items-center justify-between px-2">
             <h3 className="text-xs uppercase tracking-[0.2em] font-black text-natural-muted">Emergent Wisdom</h3>
-            <Sparkles size={14} className="text-natural-sage" />
+            <div className="flex items-center gap-1 text-[9px] font-black tracking-tighter uppercase text-natural-sage bg-natural-sage/5 px-2 py-1 rounded">
+              <Sparkles size={10} /> Pattern Found
+            </div>
           </div>
           
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {recentInsights.length > 0 ? (
               recentInsights.map((insight, i) => (
-                <div key={insight.id} className="card-natural p-6 flex gap-6 group hover:translate-x-1 transition-all">
-                  <div className="w-12 h-12 rounded-2xl bg-natural-sage/10 text-natural-sage flex items-center justify-center shrink-0">
-                    <Star size={20} />
+                <div key={insight.id} className="card-natural p-6 flex flex-col gap-4 group hover:-translate-y-1 transition-all border-natural-border/40 shadow-sm">
+                  <div className="w-10 h-10 rounded-xl bg-natural-sage/10 text-natural-sage flex items-center justify-center shrink-0">
+                    <Star size={16} />
                   </div>
-                  <div className="space-y-1">
-                     <p className="text-[8px] uppercase tracking-widest font-black text-natural-muted">
-                      {insight.category === "wisdom" ? "Universal Insight" : "Personal Lesson"}
+                  <div className="space-y-2">
+                    <p className="text-natural-text text-[13px] italic leading-relaxed line-clamp-4">"{insight.content}"</p>
+                    <p className="text-[8px] uppercase tracking-widest font-black text-natural-muted opacity-50">
+                      {new Date(insight.createdAt).toLocaleDateString()}
                     </p>
-                    <p className="text-natural-text text-sm italic leading-relaxed">"{insight.content}"</p>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="p-12 border-2 border-dashed border-natural-border rounded-[40px] text-center">
-                <p className="text-natural-muted italic text-sm">Extract insights from your chat sessions to see them here.</p>
+              <div className="col-span-2 p-12 border-2 border-dashed border-natural-border/30 rounded-[40px] text-center">
+                <p className="text-natural-muted italic text-sm">Universal insights will appear here as you log them.</p>
               </div>
             )}
           </div>
+
+          {/* Strategic Milestones Section */}
+          {strategicMoves.length > 0 && (
+            <div className="pt-8 space-y-6">
+              <div className="flex items-center justify-between px-2">
+                <h3 className="text-xs uppercase tracking-[0.2em] font-black text-natural-muted">Strategic Milestones</h3>
+                <Brain size={14} className="text-natural-clay" />
+              </div>
+              <div className="space-y-4">
+                {strategicMoves.map((move) => {
+                  // Extract dilemma from stored format if possible
+                  const dilemma = move.content.split('\n')[0].replace('[DILEMMA]: ', '').substring(0, 80);
+                  return (
+                    <div key={move.id} className="card-natural p-5 bg-natural-clay/5 border-natural-clay/10 flex items-center justify-between group">
+                      <div className="flex items-center gap-4">
+                        <div className="w-1.5 h-8 bg-natural-clay rounded-full opacity-30 group-hover:opacity-100 transition-opacity" />
+                        <div>
+                          <h4 className="text-[13px] font-bold text-natural-heading leading-tight truncate max-w-[200px] sm:max-w-md">
+                            {dilemma}...
+                          </h4>
+                          <p className="text-[9px] uppercase tracking-widest text-natural-muted mt-1">Weighed in Decision Lab</p>
+                        </div>
+                      </div>
+                      <ChevronRight size={16} className="text-natural-muted group-hover:text-natural-clay transition-colors" />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Dynamic Focus */}
         <div className="lg:col-span-5 space-y-6">
           <h3 className="text-xs uppercase tracking-[0.2em] font-black text-natural-muted px-2">The Active Journal</h3>
-          <div className="card-natural p-10 border-natural-clay/20 bg-natural-clay/5">
-             <span className="inline-block px-3 py-1 bg-natural-clay/10 text-natural-clay rounded-lg text-[10px] uppercase tracking-widest font-black mb-6">Current Focus</span>
-             <h3 className="text-3xl serif mb-4 italic">Radical Authenticity</h3>
-             <p className="text-natural-muted mb-8 text-sm leading-relaxed">Where are you saying 'yes' when your spirit says 'no'? Identify one boundary you need to set this week to protect your energy.</p>
-             <div className="space-y-4">
-               {[
-                 "List 3 energetic drains",
-                 "Practice saying no with grace",
-                 "Observe the resulting space"
-               ].map((task, i) => (
-                 <div key={i} className="flex items-center gap-3 text-xs text-natural-text group cursor-pointer">
-                   <div className="w-5 h-5 rounded-md border border-natural-border bg-white flex items-center justify-center group-hover:border-natural-clay transition-colors">
-                     <CheckCircle size={14} className="text-natural-clay opacity-0 group-hover:opacity-40" />
-                   </div>
-                   {task}
-                 </div>
-               ))}
-             </div>
-             
-             <button className="w-full mt-10 py-4 bg-natural-clay text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-natural-clay/20 hover:brightness-110 active:scale-95 transition-all flex items-center justify-center gap-2">
-               Log Progress <ChevronRight size={14} />
-             </button>
-          </div>
+          {activeFocus ? (
+            <div className="card-natural p-10 border-natural-clay/20 bg-natural-clay/5 h-full">
+              <span className="inline-block px-3 py-1 bg-natural-clay/10 text-natural-clay rounded-lg text-[10px] uppercase tracking-widest font-black mb-6">
+                {activeFocus.recurrence} Focus
+              </span>
+              <h3 className="text-3xl serif mb-4 italic leading-tight">{activeFocus.content}</h3>
+              <p className="text-natural-muted mb-8 text-sm leading-relaxed">
+                {activeFocus.recurrence === "daily" 
+                  ? "This is your anchor for today. Check in with yourself throughout the day to ensure your actions align with this intention."
+                  : "This is your strategic focus for the week. Let it guide your larger decisions and help you filter out non-essential noise."}
+              </p>
+              
+              <div className="flex items-center gap-3 text-[10px] uppercase tracking-widest font-black text-natural-clay bg-white px-4 py-3 rounded-2xl border border-natural-clay/20 shadow-sm self-start inline-flex">
+                <Clock size={14} /> Established {new Date(activeFocus.createdAt).toLocaleDateString()}
+              </div>
+            </div>
+          ) : (
+            <div className="card-natural p-10 border-dashed border-natural-border bg-natural-sub/30 flex flex-col items-center justify-center text-center h-full">
+              <Compass size={40} className="text-natural-muted/30 mb-6" />
+              <p className="text-natural-muted italic text-sm mb-2">No active focus set.</p>
+              <p className="text-[10px] uppercase tracking-widest font-black text-natural-muted/60">Define a recurring focus on the Home tab to anchor your path.</p>
+            </div>
+          )}
         </div>
       </div>
     </motion.div>

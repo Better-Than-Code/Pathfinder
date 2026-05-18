@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Plus, Trash2, Brain, CheckCircle, Info } from "lucide-react";
+import { Plus, Trash2, Brain, CheckCircle, Info, Archive, Loader2 } from "lucide-react";
 import { mentorService } from "../services/mentorService";
+import { memoryService } from "../services/memoryService";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 export default function DecisionLab() {
   const [decision, setDecision] = useState("");
@@ -11,6 +14,8 @@ export default function DecisionLab() {
   ]);
   const [analysis, setAnalysis] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [archived, setArchived] = useState(false);
 
   const addOption = () => setOptions([...options, { id: Math.random().toString(36).substr(2, 9), value: "" }]);
   const removeOption = (id: string) => {
@@ -28,6 +33,7 @@ export default function DecisionLab() {
     if (!decision.trim() || filledOptions.length < 2) return;
     
     setIsLoading(true);
+    setArchived(false);
     try {
       const res = await mentorService.startDecisionAnalysis(decision, filledOptions);
       setAnalysis(res || "Analysis failed.");
@@ -37,6 +43,21 @@ export default function DecisionLab() {
       setAnalysis(`[Error] ${errorMessage}`);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const saveToVault = async () => {
+    if (!analysis || !decision) return;
+    setIsArchiving(true);
+    try {
+      // Create a comprehensive summary memory
+      const entry = `[DILEMMA]: ${decision}\n[ANALYSIS]: ${analysis}`;
+      memoryService.saveMemory(entry, "wisdom", ["decision-lab", "strategy"]);
+      setArchived(true);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsArchiving(false);
     }
   };
 
@@ -107,17 +128,20 @@ export default function DecisionLab() {
           <button
             onClick={runAnalysis}
             disabled={isLoading || !decision.trim() || options.filter(o => o.value.trim()).length < 2}
-            className="w-full py-5 bg-natural-heading text-white rounded-3xl font-bold uppercase tracking-[0.2em] text-[10px] shadow-lg shadow-natural-heading/10 disabled:opacity-30 disabled:shadow-none flex items-center justify-center gap-3 hover:bg-natural-text transition-all mt-4"
+            className="w-full py-6 bg-natural-clay text-white rounded-[2rem] font-black uppercase tracking-[0.25em] text-[11px] shadow-2xl shadow-natural-clay/20 disabled:opacity-30 disabled:shadow-none flex items-center justify-center gap-4 hover:bg-natural-heading hover:scale-[1.02] active:scale-[0.98] transition-all mt-8 ring-4 ring-natural-clay/5 group"
           >
             {isLoading ? (
               <>
                 <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                  <Brain size={18} />
+                  <Brain size={20} />
                 </motion.div>
-                Reflecting...
+                Synchronizing Wisdom...
               </>
             ) : (
-              "Get Analysis"
+              <>
+                <Sparkles size={20} className="group-hover:animate-pulse" />
+                Illuminate the Path
+              </>
             )}
           </button>
         </div>
@@ -130,29 +154,80 @@ export default function DecisionLab() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="h-full flex flex-col items-center justify-center text-center p-12 bg-natural-earth/20 border border-dashed border-natural-border rounded-[40px]"
+                className="h-full flex flex-col items-center justify-center text-center p-12 bg-white/50 border border-dashed border-natural-border/60 rounded-[3rem] backdrop-blur-sm"
               >
-                <CheckCircle size={48} className="text-natural-border mb-4" />
-                <p className="text-natural-muted serif italic text-lg">Results will appear here after analysis.</p>
+                <div className="w-20 h-20 bg-natural-sub/30 rounded-full flex items-center justify-center mb-6">
+                  <CheckCircle size={40} className="text-natural-border/60" />
+                </div>
+                <h4 className="serif text-xl text-natural-muted italic mb-2">The Lab is Quiet</h4>
+                <p className="text-natural-muted font-sans text-xs uppercase tracking-widest">Awaiting your dilemma</p>
               </motion.div>
-            ) : analysis ? (
+            ) : isLoading ? (
+              <motion.div
+                key="loading"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="h-full flex flex-col items-center justify-center space-y-4"
+              >
+                <div className="relative">
+                  <motion.div 
+                    animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.6, 0.3] }}
+                    transition={{ repeat: Infinity, duration: 2 }}
+                    className="absolute inset-0 bg-natural-clay/20 rounded-full blur-xl"
+                  />
+                  <Brain size={48} className="text-natural-clay animate-pulse relative z-10" />
+                </div>
+                <p className="text-natural-muted serif italic">Pathfinder is weighing the variables...</p>
+              </motion.div>
+            ) : (
               <motion.div
                 key="results"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                className="card-natural p-10 shadow-soft border-natural-sage/30 overflow-hidden"
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="card-natural p-10 shadow-xl border-natural-sage/20 overflow-visible relative bg-white"
               >
-                <div className="flex items-center justify-between mb-8">
-                  <h3 className="text-2xl m-0 serif">The Analysis</h3>
-                  <div className="w-10 h-10 rounded-full bg-natural-sage text-white flex items-center justify-center">
-                    <Sparkles size={20} />
+                <div className="absolute -top-3 -right-3 w-12 h-12 rounded-2xl bg-natural-sage text-white flex items-center justify-center shadow-lg rotate-12">
+                  <Sparkles size={24} />
+                </div>
+                
+                <div className="flex items-center justify-between gap-4 mb-10 pb-6 border-b border-natural-border/30">
+                  <div className="flex items-center gap-4">
+                    <div className="p-3 bg-natural-sage/10 rounded-2xl text-natural-sage">
+                      <Brain size={24} />
+                    </div>
+                    <div>
+                      <h3 className="text-2xl m-0 serif text-natural-heading">The Strategic Analysis</h3>
+                      <p className="text-[9px] uppercase tracking-[0.2em] font-black text-natural-muted">Biases identified & paths weighed</p>
+                    </div>
                   </div>
+                  
+                  <button
+                    onClick={saveToVault}
+                    disabled={isArchiving || archived}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                      archived 
+                        ? "bg-natural-sage/10 text-natural-sage" 
+                        : "bg-natural-sub/50 text-natural-muted hover:bg-natural-sage/20 hover:text-natural-sage"
+                    }`}
+                  >
+                    {isArchiving ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : archived ? (
+                      <CheckCircle size={14} />
+                    ) : (
+                      <Archive size={14} />
+                    )}
+                    {archived ? "Logged to Vault" : "Store entry"}
+                  </button>
                 </div>
-                <div className="whitespace-pre-wrap text-natural-text text-sm leading-relaxed space-y-4">
-                  {analysis}
-                </div>
+ 
+                 <div className="prose prose-sm max-w-none prose-p:text-natural-text prose-p:leading-relaxed prose-headings:serif prose-headings:text-natural-heading prose-strong:text-natural-heading">
+                   <div className="markdown-body">
+                     <Markdown remarkPlugins={[remarkGfm]}>{analysis}</Markdown>
+                   </div>
+                 </div>
               </motion.div>
-            ) : null}
+            )}
           </AnimatePresence>
         </div>
       </div>

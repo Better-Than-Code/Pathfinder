@@ -1,20 +1,30 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Pathfinder MVP: Internal Documentation
 
-# Run and deploy your AI Studio app
+## Architecture Overview
+Pathfinder is a local-first emotional intelligence and strategic coaching application. It utilizes a **Reflective-Responsive** architecture where user data is stored locally in the "Memory Vault" and used to enrich real-time AI interactions.
 
-This contains everything you need to run your app locally.
+## Core Systems
 
-View your app in AI Studio: https://ai.studio/apps/dcb22128-4f41-4052-959a-ffd299ff5350
+### 1. Mentor Engine (`/src/services/mentorService.ts`)
+The intelligence layer. It uses **Dynamic Context Injection** to pull relevant memories before sending prompts to the Gemini API.
+- **Intent Detection:** Guesses user needs based on input.
+- **Context Synthesis:** Merges Social Landscape and Memory Vault data into prompts.
+- **Abort Protection:** Implements 15s timeouts for server-side stability.
 
-## Run Locally
+### 2. Memory Vault (`/src/services/memoryService.ts`)
+The persistence layer using LocalStorage.
+- **Categorization:** (Wisdom, Lessons, Goals, Anchors, Values).
+- **Intelligent Retrieval:** Ranks memories by keyword relevance and recency for injection into chat.
 
-**Prerequisites:**  Node.js
+### 3. Decision Lab (`/src/components/DecisionLab.tsx`)
+A specialized UI component for complex weighing of dilemmas. 
+- **Tooling:** Uses the AI as a logic-checker to surface cognitive biases.
+- **Integration:** Results can be "Archived" directly into the Memory Vault.
 
+## UI/UX Design System
+- **Theme:** "Natural Modernism" - soft clays, sages, and high-contrast serifs.
+- **Interactions:** Powered by `motion` for fluid, organic transitions.
+- **Markdown:** All mentor responses support full Remark GFM (tables, bold, lists).
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Environment Configuration
+Requires `GEMINI_API_KEY` in the server environment. Key is never exposed to the client.
