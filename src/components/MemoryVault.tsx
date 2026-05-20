@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Plus, Trash2, Book, Shield, FileText, Upload, Sparkles, Search, Filter, Ghost, Eye, Link as LinkIcon, AlertCircle, Loader2, Edit2, Save, X, Bookmark, ChevronDown, ChevronUp, Quote, History, Heart, MessageSquare, Tag as TagIcon } from "lucide-react";
+import { Plus, Trash2, Book, Shield, FileText, Upload, Sparkles, Search, Filter, Ghost, Eye, Link as LinkIcon, AlertCircle, Loader2, Edit2, Save, X, Bookmark, ChevronDown, ChevronUp, Quote, History, Heart, MessageSquare, Tag as TagIcon, Brain } from "lucide-react";
+import { Tooltip } from "./Tooltip";
 import { memoryService, Memory } from "../services/memoryService";
 import { mentorService } from "../services/mentorService";
 import Fuse from "fuse.js";
@@ -24,6 +25,7 @@ export default function MemoryVault() {
   const [isBookSearching, setIsBookSearching] = useState(false);
   const [bookSearchError, setBookSearchError] = useState<string | null>(null);
   const [pendingSummary, setPendingSummary] = useState<{ source: string, content: string } | null>(null);
+  const [pendingResume, setPendingResume] = useState<{ source: string, content: string } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [editingTags, setEditingTags] = useState("");
@@ -43,7 +45,29 @@ export default function MemoryVault() {
     site: true,
     mood: true
   });
-  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const catScrollRef = useRef<HTMLDivElement>(null);
+  const tagScrollRef = useRef<HTMLDivElement>(null);
+  const [showLeftCat, setShowLeftCat] = useState(false);
+  const [showRightCat, setShowRightCat] = useState(false);
+  const [showLeftTag, setShowLeftTag] = useState(false);
+  const [showRightTag, setShowRightTag] = useState(false);
+
+  const checkCatScroll = () => {
+    if (catScrollRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } = catScrollRef.current;
+      setShowLeftCat(scrollLeft > 10);
+      setShowRightCat(scrollLeft < scrollWidth - clientWidth - 10);
+    }
+  };
+
+  const checkTagScroll = () => {
+    if (tagScrollRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } = tagScrollRef.current;
+      setShowLeftTag(scrollLeft > 10);
+      setShowRightTag(scrollLeft < scrollWidth - clientWidth - 10);
+    }
+  };
 
   const toggleSection = (cat: string) => {
     setExpandedSections(prev => ({ ...prev, [cat]: !prev[cat] }));
@@ -66,8 +90,36 @@ export default function MemoryVault() {
     return bookSuggestions;
   }, [newContent, bookSuggestions, fuse, category]);
 
+  const isDuplicate = useMemo(() => {
+    if (category === "book") {
+      if (!bookData.title.trim()) return false;
+      const contentToCheck = JSON.stringify({
+        title: bookData.title.trim(),
+        author: bookData.author.trim(),
+        insight: bookData.insight.trim() || newContent.trim(),
+        link: bookData.link.trim()
+      });
+      return memoryService.checkIsDuplicate(contentToCheck, "book");
+    } else {
+      if (!newContent.trim()) return false;
+      return memoryService.checkIsDuplicate(newContent, category);
+    }
+  }, [newContent, category, bookData]);
+
   useEffect(() => {
     setMemories(memoryService.getMemories());
+    
+    setTimeout(() => {
+      checkCatScroll();
+      checkTagScroll();
+    }, 100);
+
+    window.addEventListener('resize', checkCatScroll);
+    window.addEventListener('resize', checkTagScroll);
+    return () => {
+      window.removeEventListener('resize', checkCatScroll);
+      window.removeEventListener('resize', checkTagScroll);
+    };
   }, []);
 
   useEffect(() => {
@@ -187,6 +239,19 @@ export default function MemoryVault() {
       setIsUrlLoading(false);
       setPendingSummary(null);
     }
+  };
+
+  const handleConfirmResume = () => {
+    if (!pendingResume) return;
+    
+    setNewContent(`### Professional Narrative extracted from ${pendingResume.source}\n\n${pendingResume.content}`);
+    setCategory("personal");
+    setSubCategory("Professional History");
+    setTagsInput("resume, career, history");
+    setIsAdding(true);
+    setPendingResume(null);
+    
+    setTimeout(() => textareaRef.current?.focus(), 100);
   };
 
   const handleStartEdit = (memo: Memory) => {
@@ -318,11 +383,22 @@ export default function MemoryVault() {
         body: formData
       });
       
-      const data = await response.json();
+      const text = await response.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`Server returned non-JSON response: ${text.substring(0, 100)}...`);
+      }
+
       if (!response.ok) throw new Error(data.error || "Failed to extract text");
       
       // Confirmation step
-      setPendingSummary({ source: file.name, content: data.content });
+      if (data.resumeData && data.resumeData.type === "resume") {
+        setPendingResume({ source: file.name, content: data.resumeData.extractedNarrative });
+      } else {
+        setPendingSummary({ source: file.name, content: data.content });
+      }
 
     } catch (error) {
       console.error("File Upload Error:", error);
@@ -416,6 +492,37 @@ export default function MemoryVault() {
             <div className="flex gap-3">
               <button onClick={() => setImagePromptModal(null)} className="flex-1 py-3 rounded-xl bg-natural-sub text-natural-text font-black text-xs uppercase tracking-widest hover:bg-natural-earth">Cancel</button>
               <button onClick={confirmGenerateImage} className="flex-1 py-3 rounded-xl bg-natural-sage text-white font-black text-xs uppercase tracking-widest hover:brightness-110">Generate</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingResume && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-natural-text/20 backdrop-blur-sm p-4">
+          <div className="bg-white p-8 rounded-3xl max-w-sm w-full space-y-6 shadow-2xl border border-natural-border">
+            <div className="flex items-center gap-3 text-natural-sage">
+              <FileText size={24} />
+              <h3 className="font-black text-natural-heading uppercase tracking-widest text-sm">Resume Detected</h3>
+            </div>
+            <p className="text-sm text-natural-muted leading-relaxed">
+              Pathfinder has analyzed <span className="font-bold text-natural-text">{pendingResume.source}</span> and extracted a professional narrative. 
+              Would you like to add this work history to your Knowledge Vault to provide deeper context for your journey?
+            </p>
+            <div className="flex gap-3">
+              <button 
+                onClick={() => {
+                  setPendingSummary({ source: pendingResume.source, content: pendingResume.content });
+                  setPendingResume(null);
+                }} 
+                className="flex-1 py-3 rounded-xl bg-natural-sub text-natural-text font-black text-[10px] uppercase tracking-widest hover:bg-natural-earth"
+              >
+                Treat as Document
+              </button>
+              <button 
+                onClick={handleConfirmResume} 
+                className="flex-1 py-3 rounded-xl bg-natural-sage text-white font-black text-[10px] uppercase tracking-widest hover:brightness-110 shadow-lg shadow-natural-sage/20"
+              >
+                Integrate History
+              </button>
             </div>
           </div>
         </div>
@@ -561,17 +668,34 @@ export default function MemoryVault() {
 
             <div className="flex flex-wrap gap-2">
               {categories.map(cat => (
-                <button
-                  key={cat.id}
-                  onClick={() => setCategory(cat.id as any)}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
-                    category === cat.id ? "bg-natural-sage text-white" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"
-                  }`}
-                >
-                  {cat.icon} {cat.label}
-                </button>
+                <Tooltip key={cat.id} content={`Categorize as ${cat.label}`}>
+                  <button
+                    onClick={() => setCategory(cat.id as any)}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
+                      category === cat.id ? "bg-natural-sage text-white" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"
+                    }`}
+                  >
+                    {cat.icon} {cat.label}
+                  </button>
+                </Tooltip>
               ))}
             </div>
+
+            <AnimatePresence>
+              {isDuplicate && (
+                <motion.div 
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="p-3.5 bg-natural-sub/60 border border-natural-border/50 rounded-2xl text-[11px] text-natural-text/90 leading-relaxed flex items-start gap-2.5 overflow-hidden"
+                >
+                  <AlertCircle size={14} className="text-natural-sage shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Knowledge Synced:</strong> This exact memory already exists in your vault. Storing it will update or enrich the existing record rather than duplicating it.
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <button
               onClick={handleSave}
@@ -658,50 +782,106 @@ export default function MemoryVault() {
               />
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setFilterCategory("all")}
-                className={`px-3 py-1.5 rounded-lg text-[9px] uppercase font-black tracking-[0.1em] transition-all flex items-center gap-1.5 ${
-                  filterCategory === "all" ? "bg-natural-heading text-white" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"
-                }`}
+            <div className="relative group">
+              <AnimatePresence>
+                {showLeftCat && (
+                  <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="absolute left-0 top-0 bottom-0 w-12 z-10 pointer-events-none rounded-l-lg bg-gradient-to-r from-white via-white/40 to-transparent md:w-16"
+                  />
+                )}
+              </AnimatePresence>
+              <div 
+                ref={catScrollRef}
+                onScroll={checkCatScroll}
+                className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth pb-1"
               >
-                <Filter size={10} /> All
-              </button>
-              {categories.map(cat => (
                 <button
-                  key={cat.id}
-                  onClick={() => setFilterCategory(cat.id as any)}
-                  className={`px-3 py-1.5 rounded-lg text-[9px] uppercase font-black tracking-[0.1em] transition-all flex items-center gap-1.5 ${
-                    filterCategory === cat.id ? "bg-natural-sage text-white" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"
+                  onClick={() => setFilterCategory("all")}
+                  className={`px-3 py-1.5 rounded-lg text-[9px] uppercase font-black tracking-[0.1em] transition-all flex items-center gap-1.5 whitespace-nowrap flex-none ${
+                    filterCategory === "all" ? "bg-natural-heading text-white" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"
                   }`}
                 >
-                  {cat.icon} {cat.label}
+                  <Filter size={10} /> All
                 </button>
-              ))}
+                {categories.map(cat => (
+                  <button
+                    key={cat.id}
+                    onClick={() => setFilterCategory(cat.id as any)}
+                    className={`px-3 py-1.5 rounded-lg text-[9px] uppercase font-black tracking-[0.1em] transition-all flex items-center gap-1.5 whitespace-nowrap flex-none ${
+                      filterCategory === cat.id ? "bg-natural-sage text-white" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"
+                    }`}
+                  >
+                    {cat.icon} {cat.label}
+                  </button>
+                ))}
+              </div>
+              <AnimatePresence>
+                {showRightCat && (
+                  <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="absolute right-0 top-0 bottom-0 w-12 z-10 pointer-events-none rounded-r-lg bg-gradient-to-l from-white via-white/40 to-transparent md:w-16"
+                  />
+                )}
+              </AnimatePresence>
             </div>
 
             {allTags.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-natural-border/30">
-                <span className="text-[8px] uppercase tracking-widest font-black text-natural-muted flex items-center gap-1 mr-2"><TagIcon size={8}/> Tags:</span>
-                <button
-                  onClick={() => setFilterTag(null)}
-                  className={`px-2 py-1 rounded-md text-[8px] uppercase font-bold tracking-widest transition-all ${
-                    !filterTag ? "bg-natural-sage/20 text-natural-sage" : "text-natural-muted hover:bg-natural-sub"
-                  }`}
-                >
-                  Any
-                </button>
-                {allTags.map(tag => (
-                  <button
-                    key={tag}
-                    onClick={() => setFilterTag(filterTag === tag ? null : tag)}
-                    className={`px-2 py-1 rounded-md text-[8px] uppercase font-bold tracking-widest transition-all ${
-                      filterTag === tag ? "bg-natural-sage text-white" : "bg-natural-sage/10 text-natural-sage hover:bg-natural-sage/20"
-                    }`}
+              <div className="pt-2 border-t border-natural-border/30">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-[8px] uppercase tracking-widest font-black text-natural-muted flex items-center gap-1"><TagIcon size={8}/> Tags</span>
+                </div>
+                <div className="relative">
+                  <AnimatePresence>
+                    {showLeftTag && (
+                      <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="absolute left-0 top-0 bottom-0 w-12 z-10 pointer-events-none bg-gradient-to-r from-white via-white/40 to-transparent md:w-16"
+                      />
+                    )}
+                  </AnimatePresence>
+                  <div 
+                    ref={tagScrollRef}
+                    onScroll={checkTagScroll}
+                    className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth pb-1"
                   >
-                    #{tag}
-                  </button>
-                ))}
+                    <button
+                      onClick={() => setFilterTag(null)}
+                      className={`px-2 py-1 rounded-md text-[8px] uppercase font-bold tracking-widest transition-all whitespace-nowrap flex-none ${
+                        !filterTag ? "bg-natural-sage/20 text-natural-sage" : "text-natural-muted hover:bg-natural-sub"
+                      }`}
+                    >
+                      Any
+                    </button>
+                    {allTags.map(tag => (
+                      <button
+                        key={tag}
+                        onClick={() => setFilterTag(filterTag === tag ? null : tag)}
+                        className={`px-2 py-1 rounded-md text-[8px] uppercase font-bold tracking-widest transition-all whitespace-nowrap flex-none ${
+                          filterTag === tag ? "bg-natural-sage text-white" : "bg-natural-sage/10 text-natural-sage hover:bg-natural-sage/20"
+                        }`}
+                      >
+                        #{tag}
+                      </button>
+                    ))}
+                  </div>
+                  <AnimatePresence>
+                    {showRightTag && (
+                      <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="absolute right-0 top-0 bottom-0 w-12 z-10 pointer-events-none bg-gradient-to-l from-white via-white/40 to-transparent md:w-16"
+                      />
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
             )}
           </div>
@@ -786,31 +966,34 @@ export default function MemoryVault() {
                                     </span>
                                   )}
                                 </div>
-                                <div className="flex items-center gap-1">
-                                  <button 
-                                    onClick={() => handleToggleForget(memo.id)}
-                                    className={`p-1.5 rounded-lg transition-all ${memo.isForgotten ? "text-natural-clay bg-natural-clay/5" : "text-natural-muted hover:text-natural-sage hover:bg-natural-sage/5"}`}
-                                    title={memo.isForgotten ? "Remember" : "Forget"}
-                                  >
-                                    {memo.isForgotten ? <Eye size={12} /> : <Ghost size={12} />}
-                                  </button>
-                                  {["personal", "goal"].includes(memo.category) && (
+                  <div className="flex items-center gap-1">
+                                  <Tooltip content={memo.isForgotten ? "Pathfinder will no longer use this for context" : "Pathfinder will use this for context"}>
                                     <button 
-                                      onClick={() => handleGenerateImage(memo)}
-                                      className={`p-1.5 transition-all ${generatingImageUrl === memo.id ? "text-natural-heading" : "text-natural-muted hover:text-natural-sage hover:bg-natural-sage/5 rounded-lg"}`}
-                                      title="Generate Image"
-                                      disabled={generatingImageUrl === memo.id}
+                                      onClick={() => handleToggleForget(memo.id)}
+                                      className={`p-1.5 rounded-lg transition-all ${memo.isForgotten ? "text-natural-clay bg-natural-clay/5" : "text-natural-muted hover:text-natural-sage hover:bg-natural-sage/5"}`}
                                     >
-                                      {generatingImageUrl === memo.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                                      {memo.isForgotten ? <Eye size={12} /> : <Ghost size={12} />}
                                     </button>
+                                  </Tooltip>
+                                  {["personal", "goal"].includes(memo.category) && (
+                                    <Tooltip content="Generate a visual anchor for this memory">
+                                      <button 
+                                        onClick={() => handleGenerateImage(memo)}
+                                        className={`p-1.5 transition-all ${generatingImageUrl === memo.id ? "text-natural-heading" : "text-natural-muted hover:text-natural-sage hover:bg-natural-sage/5 rounded-lg"}`}
+                                        disabled={generatingImageUrl === memo.id}
+                                      >
+                                        {generatingImageUrl === memo.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                                      </button>
+                                    </Tooltip>
                                   )}
-                                  <button 
-                                    onClick={() => handleStartEdit(memo)}
-                                    className="p-1.5 text-natural-muted hover:text-natural-sage hover:bg-natural-sage/5 rounded-lg transition-all"
-                                    title="Edit"
-                                  >
-                                    <Edit2 size={12} />
-                                  </button>
+                                  <Tooltip content="Refine this knowledge anchor">
+                                    <button 
+                                      onClick={() => handleStartEdit(memo)}
+                                      className="p-1.5 text-natural-muted hover:text-natural-sage hover:bg-natural-sage/5 rounded-lg transition-all"
+                                    >
+                                      <Edit2 size={12} />
+                                    </button>
+                                  </Tooltip>
                                   {confirmDeleteId === memo.id ? (
                                     <button 
                                       onClick={() => {
@@ -819,18 +1002,18 @@ export default function MemoryVault() {
                                       }}
                                       onMouseLeave={() => setConfirmDeleteId(null)}
                                       className="p-1.5 text-white bg-red-500 rounded-lg transition-all"
-                                      title="Confirm Deletion"
                                     >
                                       <Trash2 size={12} />
                                     </button>
                                   ) : (
-                                    <button 
-                                      onClick={() => setConfirmDeleteId(memo.id)}
-                                      className="p-1.5 text-natural-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
-                                      title="Delete Permanently"
-                                    >
-                                      <Trash2 size={12} />
-                                    </button>
+                                    <Tooltip content="Remove permanently">
+                                      <button 
+                                        onClick={() => setConfirmDeleteId(memo.id)}
+                                        className="p-1.5 text-natural-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </Tooltip>
                                   )}
                                 </div>
                               </div>

@@ -2,9 +2,11 @@ import React, { useState, useRef, useEffect } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { motion, AnimatePresence } from "motion/react";
-import { Send, User, Sparkles, Loader2, Paperclip, Image, FileText, X, Archive, CheckCircle2, RefreshCcw, Brain, MessageSquare, Trash2, Play, BookmarkPlus, Undo, Smile } from "lucide-react";
+import { Send, User, Sparkles, Loader2, Paperclip, Image, FileText, X, Archive, CheckCircle2, RefreshCcw, Brain, MessageSquare, Trash2, Play, BookmarkPlus, Undo, Smile, Calendar, Activity, Film, BookOpen, Heart, Compass, Globe, Link2 } from "lucide-react";
+import { Tooltip } from "./Tooltip";
+import { socialService, Person, PersonTag } from "../services/socialService";
 import { mentorService, Attachment } from "../services/mentorService";
-import { memoryService } from "../services/memoryService";
+import { memoryService, Memory } from "../services/memoryService";
 import { getMoodById, MOODS } from "../constants";
 import DecisionLab from "./DecisionLab";
 import MessageBubble from "./MessageBubble";
@@ -17,7 +19,7 @@ interface MentorChatProps {
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   isLoading: boolean;
   setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
-  handleSendMessage: (input: string, attachments?: Attachment[], overrideMessage?: string, mood?: string | null) => Promise<void>;
+  handleSendMessage: (input: string, attachments?: Attachment[], overrideMessage?: string, mood?: string | null, webSearch?: boolean) => Promise<void>;
 }
 
 export default function MentorChat({ 
@@ -30,6 +32,26 @@ export default function MentorChat({
   handleSendMessage 
 }: MentorChatProps) {
   const [activeSubTab, setActiveSubTab] = useState<"dialogue" | "wisdom" | "foundation" | "history">("dialogue");
+  const [showLeftTabs, setShowLeftTabs] = useState(false);
+  const [showRightTabs, setShowRightTabs] = useState(false);
+  const tabScrollRef = useRef<HTMLDivElement>(null);
+
+  const checkTabScroll = () => {
+    if (tabScrollRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } = tabScrollRef.current;
+      setShowLeftTabs(scrollLeft > 10);
+      setShowRightTabs(scrollLeft < scrollWidth - clientWidth - 10);
+    }
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(checkTabScroll, 100);
+    window.addEventListener('resize', checkTabScroll);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', checkTabScroll);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialPrompt && onPromptHandled) {
@@ -69,12 +91,37 @@ export default function MentorChat({
   }, [initialPrompt, onPromptHandled, setMessages]);
 
   const [input, setInput] = useState("");
+  const [webSearchActive, setWebSearchActive] = useState(false);
+  const [isUrlInputOpen, setIsUrlInputOpen] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [isUrlFetching, setIsUrlFetching] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
+  const [archiveProgress, setArchiveProgress] = useState<{ message: string; percent: number } | null>(null);
   const [isReadingContext, setIsReadingContext] = useState(false);
   const [showArchivedNote, setShowArchivedNote] = useState(false);
   const [isMoodSelectorOpen, setIsMoodSelectorOpen] = useState(false);
+  const [currentMoodId, setCurrentMoodId] = useState<string>(memoryService.getCurrentMood()?.content || "neutral");
   const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [startFreshAfterCommit, setStartFreshAfterCommit] = useState(false);
+  
+  const renderBadge = (isNew: boolean | undefined) => {
+    if (isNew === false) {
+      return (
+        <span className="text-[9px] font-bold uppercase tracking-wider text-natural-muted/70 bg-natural-sub/50 border border-natural-border/30 px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 shrink-0 ml-auto select-none">
+          In Vault
+        </span>
+      );
+    }
+    return (
+      <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-100/80 px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 shrink-0 ml-auto select-none">
+        + Newly Saved
+      </span>
+    );
+  };
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [resonanceMemories, setResonanceMemories] = useState<Memory[]>([]);
+  const [isResonanceOpen, setIsResonanceOpen] = useState(false);
   const [paddingBottom, setPaddingBottom] = useState(0);
   const [newSessionSuccess, setNewSessionSuccess] = useState(false);
   const [sendSuccess, setSendSuccess] = useState(false);
@@ -84,6 +131,14 @@ export default function MentorChat({
   const [sessionHistory, setSessionHistory] = useState<Message[][]>(mentorService.getSessionHistory() as Message[][]);
   const [deletedSession, setDeletedSession] = useState<{ index: number, session: Message[] } | null>(null);
   const [pendingAction, setPendingAction] = useState<{ type: 'archive' | 'delete', index: number } | null>(null);
+  const [autoExtracted, setAutoExtracted] = useState<{
+    goals: (string | { text: string; isNew: boolean })[];
+    people: { name: string; description: string; isNew?: boolean }[];
+    events: { title: string; dateOrTime?: string; description: string; isNew?: boolean }[];
+    habits: (string | { text: string; isNew: boolean })[];
+    media: { title: string; authorOrCreator?: string; type?: string; insight?: string; isNew?: boolean }[];
+    backstory?: { detail: string; categoryType: string; isNew?: boolean }[];
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -136,27 +191,47 @@ export default function MentorChat({
     };
   };
 
-  const handleMarkComplete = (index: number) => {
+  const handleMarkComplete = React.useCallback((index: number) => {
     setMessages(prev => prev.map((m, i) => i === index ? { ...m, isComplete: !m.isComplete } : m));
-  };
+  }, [setMessages]);
+
+  const onConsultStrategy = React.useCallback(() => {
+    setActiveSubTab("wisdom");
+  }, []);
 
   const getFriendlyErrorMessage = (error: any): string => {
     const message = error instanceof Error ? error.message : String(error);
+    
+    // If it's a specific, localized message already, preserve it
+    if (message.includes("Pathfinder's limit") || 
+        message.includes("longer than usual") || 
+        message.includes("overwhelmed") ||
+        message.includes("Rate exceeded")) {
+      return message;
+    }
+
     if (message.toLowerCase().includes("failed to fetch") || message.toLowerCase().includes("offline")) {
       return "It seems there's a network issue. Please check your connection to continue our conversation.";
     }
+    
     if (message.includes("429") || message.toLowerCase().includes("rate limit")) {
-      return "I'm receiving many requests right now. Let's pause for a moment, and then we can continue.";
+      return "Pathfinder is currently at rest. Please try again in a little while.";
     }
+
     if (message.includes("401") || message.toLowerCase().includes("unauthorized")) {
       return "It seems our session needs a refresh. Please try reloading the page.";
     }
-    return "Something didn't quite work as expected. Let's try that again in a moment.";
+
+    if (error.name === 'AbortError' || message.includes("aborted")) {
+      return "The mentor was interrupted. Please try again.";
+    }
+
+    return message || "Something didn't quite work as expected. Let's try that again in a moment.";
   };
 
   // Evolution: Wisdom Path should grow with chats and memories.
   // We collect all strategic reports from active messages and historical sessions.
-  const getAllStrategicReports = () => {
+  const strategicReports = React.useMemo(() => {
     const currentMentorMessages = messages.filter(m => m.role === "mentor");
     const historicalMentorMessages = sessionHistory.flatMap(session => 
       session.filter(m => m.role === "mentor")
@@ -171,20 +246,16 @@ export default function MentorChat({
         return parsed.insight || parsed.analysis;
       })
       .sort((a, b) => b.timestamp - a.timestamp); // Newest first for current strategy
-  };
-
-  const strategicReports = getAllStrategicReports();
+  }, [messages, sessionHistory]);
 
   // Get the latest mentor insight to display at the top
-  const getLatestInsight = () => {
+  const latestInsight = React.useMemo(() => {
     if (strategicReports.length > 0) {
       const parsed = parseMentorResponse(strategicReports[0].content);
       return parsed.insight || null;
     }
     return null;
-  };
-
-  const latestInsight = getLatestInsight();
+  }, [strategicReports]);
 
   const handleDeleteSession = (index: number) => {
     const history = [...sessionHistory];
@@ -222,13 +293,32 @@ export default function MentorChat({
   };
 
   const handleArchivePastSession = async (session: Message[], index: number) => {
+    setIsArchiving(true);
+    setArchiveProgress({ message: "Initializing memory extraction...", percent: 5 });
+    setAutoExtracted(null);
     try {
-      await mentorService.summarizeAndStoreSession(session);
-      setShowArchivedNote(true);
-      setTimeout(() => setShowArchivedNote(false), 3000);
+      const parsedResults = await mentorService.summarizeAndStoreSession(session, (msg, pct) => {
+        setArchiveProgress({ message: msg, percent: pct });
+      });
+      if (parsedResults && (
+        (parsedResults.goals && parsedResults.goals.length > 0) ||
+        (parsedResults.people && parsedResults.people.length > 0) ||
+        (parsedResults.events && parsedResults.events.length > 0) ||
+        (parsedResults.habits && parsedResults.habits.length > 0) ||
+        (parsedResults.media && parsedResults.media.length > 0) ||
+        (parsedResults.backstory && parsedResults.backstory.length > 0)
+      )) {
+        setAutoExtracted(parsedResults);
+      } else {
+        setShowArchivedNote(true);
+        setTimeout(() => setShowArchivedNote(false), 3000);
+      }
     } catch (error) {
       setArchiveError(getFriendlyErrorMessage(error));
       setTimeout(() => setArchiveError(null), 8000);
+    } finally {
+      setIsArchiving(false);
+      setArchiveProgress(null);
     }
   };
 
@@ -277,7 +367,50 @@ export default function MentorChat({
     setAttachments(prev => prev.filter((_, i) => i !== index));
   };
 
-  const onSend = async (overrideMessage?: string) => {
+  const handleUrlFetchAndSummarize = async () => {
+    let targetUrl = urlInput.trim();
+    if (!targetUrl) return;
+
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      targetUrl = "https://" + targetUrl;
+    }
+
+    setIsUrlFetching(true);
+    setUrlError(null);
+
+    try {
+      const response = await fetch("/api/fetch-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: targetUrl })
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to reach the URL");
+      }
+
+      const summary = await mentorService.summarizeWebContent(targetUrl, data.content);
+      
+      const formattedSummary = `\n\n[Reference URL: ${targetUrl}]\nSummary:\n${summary}\n\n`;
+      setInput(prev => {
+        const trimmed = prev.trim();
+        return trimmed 
+          ? `${trimmed}${formattedSummary}` 
+          : `I would like to reflect on this webpage I read:\n${formattedSummary}My thoughts and questions about this: `;
+      });
+
+      setIsUrlInputOpen(false);
+      setUrlInput("");
+    } catch (err: any) {
+      console.error("URL Summarization Error:", err);
+      setUrlError(err instanceof Error ? err.message : "An unexpected error occurred while fetching the URL.");
+    } finally {
+      setIsUrlFetching(false);
+    }
+  };
+
+  const onSend = React.useCallback(async (overrideMessage?: string) => {
     if ((!input.trim() && !overrideMessage && attachments.length === 0) || isLoading) return;
 
     const mood = memoryService.getCurrentMood()?.content;
@@ -285,6 +418,25 @@ export default function MentorChat({
     const msg = (overrideMessage || input).trim();
     const currentAtts = [...attachments];
     
+    // Track mentions in user messages to increment importance
+    if (!overrideMessage) {
+      const allPeople = socialService.getPeople();
+      allPeople.forEach(person => {
+        if (msg.toLowerCase().includes(person.name.toLowerCase())) {
+          socialService.incrementMention(person.name, msg);
+        }
+      });
+    }
+    
+    // Explicitly detect resonance for UI feedback
+    const resonance = memoryService.getRelevantMemoriesList(msg);
+    setResonanceMemories(resonance);
+    if (resonance.length > 0) {
+      setIsResonanceOpen(true);
+      // Automatically close resonance after some time to not clutter
+      setTimeout(() => setIsResonanceOpen(false), 8000);
+    }
+
     if (!overrideMessage) setInput("");
     setAttachments([]);
     setSendSuccess(true);
@@ -296,7 +448,8 @@ export default function MentorChat({
     setIsReadingContext(false);
 
     try {
-      await handleSendMessage(msg, currentAtts, overrideMessage, mood);
+      await handleSendMessage(msg, currentAtts, overrideMessage, mood, webSearchActive);
+      setWebSearchActive(false);
     } catch (error) {
       console.error("SendMessage error details:", error);
       // We need to surface this in the UI since the user sent the message
@@ -311,34 +464,66 @@ export default function MentorChat({
         }
       ]);
     }
-  };
+  }, [input, attachments, isLoading, handleSendMessage, setMessages, webSearchActive]);
+
+  const onSendRetry = React.useCallback((content: string) => {
+    onSend(content);
+  }, [onSend]);
 
   const handleArchive = async () => {
     if (messages.length < 3 || isArchiving) return;
 
     setIsArchiving(true);
+    setArchiveProgress({ message: "Initializing memory extraction...", percent: 5 });
+    setAutoExtracted(null);
+    setStartFreshAfterCommit(false);
     try {
       setArchiveError(null);
-      await mentorService.summarizeAndStoreSession(messages);
-      setShowArchivedNote(true);
-      setTimeout(() => setShowArchivedNote(false), 5000);
+      const parsedResults = await mentorService.summarizeAndStoreSession(messages, (msg, pct) => {
+        setArchiveProgress({ message: msg, percent: pct });
+      });
+      if (parsedResults && (
+        (parsedResults.goals && parsedResults.goals.length > 0) ||
+        (parsedResults.people && parsedResults.people.length > 0) ||
+        (parsedResults.events && parsedResults.events.length > 0) ||
+        (parsedResults.habits && parsedResults.habits.length > 0) ||
+        (parsedResults.media && parsedResults.media.length > 0) ||
+        (parsedResults.backstory && parsedResults.backstory.length > 0)
+      )) {
+        setAutoExtracted(parsedResults);
+      } else {
+        setShowArchivedNote(true);
+        setTimeout(() => setShowArchivedNote(false), 5000);
+      }
     } catch (error: any) {
       console.error("Archive error details:", error);
       setArchiveError(getFriendlyErrorMessage(error));
       setTimeout(() => setArchiveError(null), 8000);
     } finally {
       setIsArchiving(false);
+      setArchiveProgress(null);
     }
   };
 
   const startFreshSession = async () => {
+    // 1. Close confirmation dialog and transition to dialogue tab instantly
+    setShowNewSessionConfirm(false);
+    setActiveSubTab("dialogue");
+    setNewSessionSuccess(true);
+    setTimeout(() => setNewSessionSuccess(false), 2000);
+
+    // 2. Save active session to history if there was actual interaction
     if (messages.length > 2) {
       mentorService.saveSessionToHistory(messages);
       setSessionHistory(mentorService.getSessionHistory() as Message[][]);
     }
 
+    // 3. Clear existing messages and trigger the contemplating/thinking state instantly
+    setMessages([]);
     setIsLoading(true);
+
     try {
+      // 4. Fetch the beautifully personalized contemplative opening message in the background
       const openingContent = await mentorService.getOpeningMessage();
     
       const newMessages: Message[] = [
@@ -350,10 +535,6 @@ export default function MentorChat({
     } finally {
       setIsLoading(false);
     }
-    setActiveSubTab("dialogue");
-    setNewSessionSuccess(true);
-    setShowNewSessionConfirm(false);
-    setTimeout(() => setNewSessionSuccess(false), 2000);
   };
 
   useEffect(() => {
@@ -390,12 +571,28 @@ export default function MentorChat({
 
   const handleArchiveAndNew = async () => {
     setIsArchiving(true);
+    setArchiveProgress({ message: "Initializing memory extraction...", percent: 5 });
+    setAutoExtracted(null);
     try {
       setArchiveError(null);
-      await mentorService.summarizeAndStoreSession(messages);
-      setShowArchivedNote(true);
-      setTimeout(() => setShowArchivedNote(false), 5000);
-      startFreshSession();
+      const parsedResults = await mentorService.summarizeAndStoreSession(messages, (msg, pct) => {
+        setArchiveProgress({ message: msg, percent: pct });
+      });
+      if (parsedResults && (
+        (parsedResults.goals && parsedResults.goals.length > 0) ||
+        (parsedResults.people && parsedResults.people.length > 0) ||
+        (parsedResults.events && parsedResults.events.length > 0) ||
+        (parsedResults.habits && parsedResults.habits.length > 0) ||
+        (parsedResults.media && parsedResults.media.length > 0) ||
+        (parsedResults.backstory && parsedResults.backstory.length > 0)
+      )) {
+        setStartFreshAfterCommit(true);
+        setAutoExtracted(parsedResults);
+      } else {
+        setShowArchivedNote(true);
+        setTimeout(() => setShowArchivedNote(false), 5000);
+        startFreshSession();
+      }
     } catch (error: any) {
       console.error("Archive error during new session:", error);
       setArchiveError(getFriendlyErrorMessage(error));
@@ -403,6 +600,7 @@ export default function MentorChat({
       startFreshSession();
     } finally {
       setIsArchiving(false);
+      setArchiveProgress(null);
     }
   };
 
@@ -413,8 +611,22 @@ export default function MentorChat({
   return (
     <div className="flex flex-col h-[90vh] md:h-[calc(100vh-8rem)] max-w-7xl mx-auto card-natural overflow-hidden border-natural-border relative bg-natural-bg shadow-2xl">
       {/* Mentor Hub Tab Switcher */}
-      <div className="p-2 border-b border-natural-border bg-white/50 backdrop-blur-md z-30">
-        <div className="flex p-1 bg-natural-border/20 rounded-2xl w-full max-w-xl mx-auto relative gap-1 overflow-x-auto flex-nowrap scrollbar-hide">
+      <div className="p-2 border-b border-natural-border bg-white/50 backdrop-blur-md z-30 relative group">
+        <AnimatePresence>
+          {showLeftTabs && (
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute left-0 top-0 bottom-0 w-12 z-20 pointer-events-none bg-gradient-to-r from-white via-white/40 to-transparent md:w-16"
+            />
+          )}
+        </AnimatePresence>
+        <div 
+          ref={tabScrollRef}
+          onScroll={checkTabScroll}
+          className="flex p-1 bg-natural-border/20 rounded-2xl w-full max-w-xl mx-auto relative gap-1 overflow-x-auto flex-nowrap no-scrollbar scroll-smooth"
+        >
           <button 
             onClick={() => setActiveSubTab("foundation")}
             className={`relative flex-shrink-0 py-2 px-3 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-[0.1em] transition-all rounded-xl z-10 min-w-[80px] ${activeSubTab === "foundation" ? "text-natural-heading" : "text-natural-muted hover:text-natural-text"}`}
@@ -448,6 +660,16 @@ export default function MentorChat({
             {activeSubTab === "history" && <motion.div layoutId="mentorSubTab" className="absolute inset-0 bg-white rounded-xl shadow-sm -z-10" />}
           </button>
         </div>
+        <AnimatePresence>
+          {showRightTabs && (
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute right-0 top-0 bottom-0 w-12 z-20 pointer-events-none bg-gradient-to-l from-white via-white/40 to-transparent md:w-16"
+            />
+          )}
+        </AnimatePresence>
       </div>
 
       {activeSubTab === "dialogue" ? (
@@ -458,14 +680,16 @@ export default function MentorChat({
                 <div className="w-2 h-2 rounded-full bg-natural-sage animate-pulse" />
                 <span className="text-[10px] uppercase font-bold tracking-widest text-natural-muted">Consultation</span>
               </div>
-              <motion.button 
-                whileTap={{ scale: 0.95 }}
-                onClick={handleNewSession}
-                className={`flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest transition-colors border-l border-natural-border/50 pl-4 ${newSessionSuccess ? 'text-natural-sage' : 'text-natural-muted hover:text-natural-text'}`}
-              >
-                {newSessionSuccess ? <CheckCircle2 size={12} /> : <RefreshCcw size={12} />}
-                {newSessionSuccess ? 'Started' : 'New Session'}
-              </motion.button>
+              <Tooltip content="Reset consultation and start fresh" side="bottom">
+                <motion.button 
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleNewSession}
+                  className={`flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest transition-colors border-l border-natural-border/50 pl-4 ${newSessionSuccess ? 'text-natural-sage' : 'text-natural-muted hover:text-natural-text'}`}
+                >
+                  {newSessionSuccess ? <CheckCircle2 size={12} /> : <RefreshCcw size={12} />}
+                  {newSessionSuccess ? 'Started' : 'New Session'}
+                </motion.button>
+              </Tooltip>
             </div>
             <div className="flex items-center gap-4">
               {showArchivedNote ? (
@@ -474,18 +698,20 @@ export default function MentorChat({
                   className="flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest text-natural-sage transition-colors"
                 >
                   <CheckCircle2 size={12} />
-                  Vaulted
+                  Saved to Memory
                 </motion.div>
               ) : (
-                <motion.button 
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => setPendingAction({ type: 'archive', index: -1 })}
-                  disabled={messages.length < 3 || isArchiving}
-                  className="flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest text-natural-muted hover:text-natural-sage transition-colors disabled:opacity-30"
-                >
-                  {isArchiving ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />}
-                  Archive
-                </motion.button>
+                <Tooltip content="Distill key insights into your permanent Memory Vault" side="bottom">
+                  <motion.button 
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => setPendingAction({ type: 'archive', index: -1 })}
+                    disabled={messages.length < 3 || isArchiving}
+                    className="flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest text-natural-muted hover:text-natural-sage transition-colors disabled:opacity-30"
+                  >
+                    {isArchiving ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />}
+                    Save Session to Memory
+                  </motion.button>
+                </Tooltip>
               )}
             </div>
           </div>
@@ -513,6 +739,23 @@ export default function MentorChat({
                       This session contains valuable reflections. Would you like to summarize and store them in your Memory Vault before starting fresh?
                     </p>
                   </div>
+
+                  {isArchiving && archiveProgress && (
+                    <div className="bg-natural-sub/30 rounded-2xl p-4 border border-natural-border/40 text-left space-y-2">
+                      <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-natural-muted">
+                        <span className="truncate max-w-[180px]">{archiveProgress.message}</span>
+                        <span>{archiveProgress.percent}%</span>
+                      </div>
+                      <div className="w-full bg-natural-sub/50 rounded-full h-1 overflow-hidden">
+                        <motion.div 
+                          className="bg-natural-heading h-full"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${archiveProgress.percent}%` }}
+                          transition={{ duration: 0.2 }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   <div className="flex flex-col gap-3">
                     <button
                       onClick={handleArchiveAndNew}
@@ -520,7 +763,7 @@ export default function MentorChat({
                       className="w-full py-4 bg-natural-heading text-white rounded-full text-xs font-black uppercase tracking-widest hover:bg-natural-text transition-all flex items-center justify-center gap-2 shadow-lg"
                     >
                       {isArchiving ? <Loader2 size={16} className="animate-spin" /> : <Archive size={16} />}
-                      Summarize & Archive
+                      Extract Memories
                     </button>
                     <button
                       onClick={startFreshSession}
@@ -565,18 +808,33 @@ export default function MentorChat({
 
           <div className="flex-1 overflow-y-auto p-1 md:p-4 space-y-6 scrollbar-hide">
             <AnimatePresence initial={false}>
+              {messages.length > 0 && messages[messages.length - 1].role === "user" && !isLoading && (
+                <div className="flex justify-center mb-4">
+                  <Tooltip content="Trigger a structured strategic breakdown of current themes" side="top">
+                    <motion.button
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      onClick={() => onSend("Please provide a deep strategic reflection on our current conversation.")}
+                      className="flex items-center gap-2 px-4 py-2 rounded-full border border-natural-sage/30 bg-natural-sage/5 text-natural-sage text-[10px] font-black uppercase tracking-widest hover:bg-natural-sage hover:text-white transition-all shadow-sm"
+                    >
+                      <Brain size={12} />
+                      Request Deep Reflection
+                    </motion.button>
+                  </Tooltip>
+                </div>
+              )}
               {messages.map((m, idx) => {
                 const parsed = m.role === "mentor" ? parseMentorResponse(m.content) : null;
                 const hasAnalysis = parsed && parsed.analysis && parsed.analysis.length > 0;
                 return (
                   <MessageBubble 
-                    key={idx}
+                    key={m.timestamp + idx}
                     message={m}
                     index={idx}
                     parsed={parsed}
                     hasAnalysis={hasAnalysis}
-                    onConsultStrategy={() => setActiveSubTab("wisdom")}
-                    onSendRetry={onSend}
+                    onConsultStrategy={onConsultStrategy}
+                    onSendRetry={onSendRetry}
                     formatTime={formatTime}
                     isComplete={m.isComplete}
                     onMarkComplete={() => handleMarkComplete(idx)}
@@ -642,7 +900,39 @@ export default function MentorChat({
             <div ref={messagesEndRef} />
           </div>
 
-          <div className="p-2 border-t border-natural-border bg-natural-sub/30 space-y-2">
+          <div className="p-2 border-t border-natural-border bg-natural-sub/30 space-y-2 relative">
+            <AnimatePresence>
+              {isResonanceOpen && resonanceMemories.length > 0 && (
+                <motion.div 
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                  className="absolute bottom-full left-4 right-4 mb-4 z-40"
+                >
+                  <div className="bg-white/95 backdrop-blur-md border border-natural-sage/30 rounded-2xl p-4 shadow-xl shadow-natural-heading/10">
+                    <div className="flex justify-between items-center mb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 bg-natural-sage rounded-full animate-pulse" />
+                        <span className="text-[9px] font-black uppercase tracking-widest text-natural-sage">Vault Resonance Active</span>
+                      </div>
+                      <button onClick={() => setIsResonanceOpen(false)} className="text-natural-muted hover:text-natural-text p-1">
+                        <X size={12} />
+                      </button>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      {resonanceMemories.map((memo) => (
+                         <div key={memo.id} className="flex items-start gap-2 bg-natural-sage/5 p-2 rounded-xl border border-natural-sage/10">
+                            <Brain size={12} className="text-natural-sage mt-0.5 shrink-0" />
+                            <p className="text-[10px] text-natural-text leading-tight italic line-clamp-1">
+                              "{memo.content.replace(/^• /, '').substring(0, 120)}..."
+                            </p>
+                         </div>
+                      ))}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
             <AnimatePresence>
               {attachments.length > 0 && (
                 <motion.div 
@@ -677,44 +967,138 @@ export default function MentorChat({
               )}
             </AnimatePresence>
 
-            <div className="relative flex items-center bg-white border border-natural-border rounded-full shadow-sm focus-within:ring-2 focus-within:ring-natural-sage focus-within:border-transparent transition-all">
-              <button
-                onClick={() => setIsMoodSelectorOpen(!isMoodSelectorOpen)}
-                className={`pl-4 pr-1 transition-colors flex-shrink-0 focus:outline-none ${isMoodSelectorOpen ? 'text-natural-sage' : 'text-natural-muted hover:text-natural-sage'}`}
-                title="Select mood"
-              >
-                <Smile size={20} />
-              </button>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="pl-2 pr-2 text-natural-muted hover:text-natural-sage transition-colors flex-shrink-0 focus:outline-none"
-                title="Attach images or documents"
-              >
-                <Paperclip size={20} />
-              </button>
-              <input
-                type="text"
+            <AnimatePresence>
+              {isUrlInputOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  className="mb-3 p-3.5 bg-sky-50/10 dark:bg-sky-950/20 border border-sky-100/30 rounded-2xl flex flex-col gap-2.5 shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-natural-text flex items-center gap-1.5">
+                      <Link2 size={14} className="text-blue-500" />
+                      <span>Fetch & Summarize Webpage</span>
+                    </span>
+                    <button
+                      onClick={() => {
+                        setIsUrlInputOpen(false);
+                        setUrlError(null);
+                        setUrlInput("");
+                      }}
+                      className="text-natural-muted hover:text-red-500 transition-colors"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      placeholder="Enter webpage URL (e.g. https://example.com/article)"
+                      value={urlInput}
+                      onChange={(e) => setUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleUrlFetchAndSummarize();
+                        }
+                      }}
+                      disabled={isUrlFetching}
+                      className="flex-1 bg-white border border-natural-border rounded-xl px-3 py-1.5 text-xs text-natural-text focus:outline-none focus:ring-1 focus:ring-natural-sage disabled:bg-gray-50"
+                    />
+                    <button
+                      onClick={handleUrlFetchAndSummarize}
+                      disabled={isUrlFetching || !urlInput.trim()}
+                      className="bg-natural-sage hover:bg-natural-sage-dark hover:opacity-90 disabled:opacity-50 text-white font-medium text-xs px-4 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm transition-all focus:outline-none"
+                    >
+                      {isUrlFetching ? (
+                        <>
+                          <Loader2 size={13} className="animate-spin" />
+                          <span>Processing...</span>
+                        </>
+                      ) : (
+                        <span>Summarize</span>
+                      )}
+                    </button>
+                  </div>
+                  
+                  {urlError && (
+                    <div className="text-[11px] text-red-600 font-medium pl-1">{urlError}</div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <div className="relative flex items-end bg-white border border-natural-border rounded-[24px] shadow-sm focus-within:ring-2 focus-within:ring-natural-sage focus-within:border-transparent transition-all p-1.5">
+              <div className="flex items-center pb-2">
+                <Tooltip content="Share your current focus or mood">
+                  <button
+                    onClick={() => setIsMoodSelectorOpen(!isMoodSelectorOpen)}
+                    className={`pl-3 pr-1 transition-colors flex-shrink-0 focus:outline-none ${isMoodSelectorOpen ? 'text-natural-sage' : 'text-natural-muted hover:text-natural-sage'}`}
+                  >
+                    {getMoodById(currentMoodId).icon}
+                  </button>
+                </Tooltip>
+                <Tooltip content="Attach relevant documents or images for analysis">
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-2 text-natural-muted hover:text-natural-sage transition-colors flex-shrink-0 focus:outline-none"
+                  >
+                    <Paperclip size={20} />
+                  </button>
+                </Tooltip>
+                <Tooltip content={webSearchActive ? "Disable real-time web search" : "Search external information inline"}>
+                  <button
+                    onClick={() => setWebSearchActive(!webSearchActive)}
+                    className={`px-2 transition-colors flex-shrink-0 focus:outline-none ${webSearchActive ? 'text-blue-500 hover:text-blue-600' : 'text-natural-muted hover:text-blue-500'}`}
+                  >
+                    <Globe size={20} className={webSearchActive ? "animate-pulse" : ""} />
+                  </button>
+                </Tooltip>
+                <Tooltip content="Summarize webpage with URL inline">
+                  <button
+                    type="button"
+                    onClick={() => setIsUrlInputOpen(!isUrlInputOpen)}
+                    className={`px-2 transition-colors flex-shrink-0 focus:outline-none ${isUrlInputOpen ? 'text-blue-500 hover:text-blue-600' : 'text-natural-muted hover:text-blue-500'}`}
+                  >
+                    <Link2 size={20} className={isUrlInputOpen ? "animate-pulse" : ""} />
+                  </button>
+                </Tooltip>
+              </div>
+
+              <textarea
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && onSend()}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    onSend();
+                  }
+                }}
+                rows={1}
                 placeholder="Share your reflection..."
-                className="flex-1 py-2 px-3 bg-transparent focus:outline-none text-sm text-natural-text placeholder:text-natural-muted"
+                className="flex-1 py-2 px-3 bg-transparent focus:outline-none text-sm text-natural-text placeholder:text-natural-muted resize-none max-h-[200px]"
               />
               
               {isMoodSelectorOpen && (
-                <div className="absolute bottom-full left-0 mb-2 p-2 bg-white border border-natural-border shadow-xl rounded-2xl flex flex-wrap gap-1 z-50 w-64">
+                <div className="absolute bottom-full left-0 mb-4 p-3 bg-white border border-natural-border shadow-2xl rounded-2xl grid grid-cols-2 gap-2 z-50 w-72">
                    {MOODS.map(mood => (
                       <button 
                         key={mood.id}
                         onClick={() => {
                           memoryService.logMood(mood.id, true);
+                          setCurrentMoodId(mood.id);
                           setIsMoodSelectorOpen(false);
-                          // Force a re-render or update state if needed, but for now this is okay as it writes to localStorage
                         }}
-                        className={`flex items-center gap-2 p-2 rounded-xl text-xs hover:opacity-80 transition-opacity ${mood.color}`}
+                        className={`flex items-center gap-3 p-2.5 rounded-xl text-xs hover:opacity-80 transition-opacity w-full ${mood.color} ${currentMoodId === mood.id ? 'ring-2 ring-natural-sage shadow-sm' : ''}`}
                       >
                         {mood.icon}
-                        {mood.label}
+                        <span className="font-bold">{mood.label}</span>
                       </button>
                    ))}
                 </div>
@@ -727,49 +1111,23 @@ export default function MentorChat({
                 className="hidden"
                 accept="image/*,.pdf,.txt,.md"
               />
-              <div className="pr-2 pl-2 flex items-center">
-                <motion.button
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => onSend()}
-                  disabled={isLoading || (!input.trim() && attachments.length === 0)}
-                  className={`p-3 text-white rounded-full flex items-center justify-center transition-all shadow-sm disabled:opacity-30 flex-shrink-0 ${sendSuccess ? 'bg-natural-sage' : 'bg-natural-heading hover:bg-natural-text'}`}
-                  title="Send message"
-                >
-                  {sendSuccess ? <CheckCircle2 size={18} /> : <Send size={18} />}
-                </motion.button>
+              <div className="pr-1 pl-2 pb-1 flex items-center">
+                <Tooltip content="Submit reflection to Pathfinder">
+                  <motion.button
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => onSend()}
+                    disabled={isLoading || (!input.trim() && attachments.length === 0)}
+                    className={`p-2.5 text-white rounded-full flex items-center justify-center transition-all shadow-sm disabled:opacity-30 flex-shrink-0 ${sendSuccess ? 'bg-natural-sage' : 'bg-natural-heading hover:bg-natural-text'}`}
+                  >
+                    {sendSuccess ? <CheckCircle2 size={18} /> : <Send size={18} />}
+                  </motion.button>
+                </Tooltip>
               </div>
             </div>
           </div>
 
-          {/* New Dynamic Suggestion Section */}
-          {!isLoading && messages.length > 0 && messages[messages.length-1].role === 'mentor' && (
-             <div className="px-6 py-3 flex gap-2 overflow-x-auto scrollbar-hide border-t border-natural-border/20 bg-natural-sub/20">
-              {(() => {
-                const lastMsg = messages[messages.length-1];
-                const parsed = parseMentorResponse(lastMsg.content);
-                const content = lastMsg.content.toLowerCase();
-                
-                const suggestions = [...(parsed?.actions || [])];
-                if (content.includes("strategy") || content.includes("plan")) suggestions.push("How to implement this?");
-                if (content.includes("emotion") || content.includes("feeling")) suggestions.push("How to process this?");
-                if (suggestions.length === 0) {
-                    suggestions.push("Tell me more", "Explore options", "What are the risks?");
-                }
-                
-                return suggestions.slice(0, 4).map((action, i) => (
-                  <motion.button 
-                    key={i}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    onClick={() => onSend(action.includes("?") ? action : `I'd like to explore this: ${action}`)}
-                    className="px-4 py-2 bg-white border border-natural-border rounded-full text-[10px] font-black uppercase tracking-widest text-natural-muted hover:bg-natural-sage hover:text-white hover:border-natural-sage transition-all shadow-sm whitespace-nowrap"
-                  >
-                    {action}
-                  </motion.button>
-                ));
-              })()}
-             </div>
-          )}
+          {/* Interaction area bottom spacing */}
+          <div className="h-4" />
         </>
       ) : activeSubTab === "wisdom" ? (
         <motion.div 
@@ -911,25 +1269,25 @@ export default function MentorChat({
                   </div>
                 </div>
                 
-                <div className="flex flex-col gap-2 items-center justify-center opacity-10 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex flex-col gap-2 items-center justify-center opacity-10 md:opacity-0 group-hover:opacity-100 transition-opacity min-w-[40px]">
                   <button 
                     onClick={() => handleResumeSession(session, i)} 
-                    className="p-2 bg-white rounded-full text-natural-sage hover:bg-natural-sage hover:text-white transition-colors shadow-sm"
+                    className="p-2.5 bg-white rounded-full text-natural-sage hover:bg-natural-sage hover:text-white transition-all shadow-sm border border-natural-border/50"
                     title="Resume Session"
                   >
                     <Play size={14} fill="currentColor" />
                   </button>
                   <button 
                     onClick={() => setPendingAction({ type: 'archive', index: i })}
-                    className="p-2 bg-white rounded-full text-natural-muted hover:text-natural-clay transition-colors shadow-sm"
-                    title="Extract Insights to Memory"
+                    className="p-2.5 bg-white rounded-full text-natural-heading hover:bg-natural-heading hover:text-white transition-all shadow-sm border border-natural-border/50"
+                    title="Commit to Memory Vault"
                   >
-                    <BookmarkPlus size={14} />
+                    <Brain size={14} />
                   </button>
                   <button 
                     onClick={() => setPendingAction({ type: 'delete', index: i })}
-                    className="p-2 bg-white rounded-full text-natural-muted hover:text-red-500 transition-colors shadow-sm"
-                    title="Delete Session"
+                    className="p-2.5 bg-white rounded-full text-natural-muted hover:bg-red-500 hover:text-white transition-all shadow-sm border border-natural-border/50"
+                    title="Delete Permanently"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -938,81 +1296,326 @@ export default function MentorChat({
             ))
           )}
 
-          {/* Global Confirmation Modal */}
-          {pendingAction && (
-              <div className="absolute inset-0 z-50 bg-white/80 backdrop-blur-md flex items-center justify-center p-6">
-                <div className="bg-white border border-natural-border shadow-2xl rounded-3xl p-8 max-w-sm w-full text-center space-y-6">
-                  <div className={`w-16 h-16 ${pendingAction.type === 'delete' ? 'bg-red-50' : 'bg-natural-sub'} rounded-full flex items-center justify-center mx-auto text-${pendingAction.type === 'delete' ? 'red-500' : 'natural-heading'}`}>
-                    {pendingAction.type === 'delete' ? <Trash2 size={32} /> : <Archive size={32} />}
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-natural-heading mb-2">
-                       {pendingAction.type === 'delete' ? "Delete session?" : "Archive insights?"}
-                    </h3>
-                    <p className="text-sm text-natural-muted leading-relaxed">
-                      {pendingAction.type === 'delete' 
-                        ? "This will permanently remove the session from your history."
-                        : "This will summarize these reflections and store them in your Memory Vault."}
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-3">
-                    <button
-                      onClick={async () => {
-                        if (pendingAction.type === 'delete') {
-                           handleDeleteSession(pendingAction.index);
-                        } else {
-                           if (pendingAction.index === -1) {
-                             handleArchive();
-                           } else {
-                             await handleArchivePastSession(sessionHistory[pendingAction.index], pendingAction.index);
-                           }
-                        }
-                        setPendingAction(null);
-                      }}
-                      className={`w-full py-4 text-white rounded-full text-xs font-black uppercase tracking-widest transition-all shadow-lg ${pendingAction.type === 'delete' ? 'bg-red-500 hover:bg-red-600' : 'bg-natural-heading hover:bg-natural-text'}`}
-                    >
-                      {pendingAction.type === 'delete' ? "Delete" : "Archive"}
-                    </button>
-                    <button
-                      onClick={() => setPendingAction(null)}
-                      className="w-full py-4 bg-white border border-natural-border text-natural-muted rounded-full text-xs font-black uppercase tracking-widest hover:bg-natural-bg transition-all"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              </div>
-          )}
-
-          <AnimatePresence>
-            {deletedSession && (
-              <motion.div 
-                initial={{ opacity: 0, y: 50 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 50 }}
-                className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-natural-text text-white px-6 py-3 rounded-full text-xs font-bold shadow-xl flex items-center justify-center gap-4 z-50"
-              >
-                <span>Session deleted.</span>
-                <button onClick={handleUndeleteSession} className="flex items-center gap-1 text-natural-border hover:text-white underline">
-                  <Undo size={12} /> Undo
-                </button>
-              </motion.div>
-            )}
-
-            {showArchivedNote && (
-              <motion.div 
-                initial={{ opacity: 0, y: 50 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 50 }}
-                className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-natural-sage text-white px-6 py-3 rounded-full text-xs shadow-xl flex items-center justify-center gap-2 z-50"
-              >
-                <CheckCircle2 size={16} />
-                Session Insights Stored in Memory Vault
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* Past Sessions List */}
         </div>
       )}
+
+      {/* Global Confirmation Modal */}
+      <AnimatePresence>
+        {pendingAction && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-50 bg-white/80 backdrop-blur-md flex items-center justify-center p-6"
+          >
+            <motion.div 
+               initial={{ scale: 0.9, opacity: 0 }}
+               animate={{ scale: 1, opacity: 1 }}
+               exit={{ scale: 0.9, opacity: 0 }}
+               className="bg-white border border-natural-border shadow-2xl rounded-[2.5rem] p-10 max-w-md w-full text-center space-y-8"
+            >
+              <div className={`w-20 h-20 ${pendingAction.type === 'delete' ? 'bg-red-50 text-red-500' : 'bg-natural-sub text-natural-heading'} rounded-full flex items-center justify-center mx-auto shadow-inner`}>
+                {pendingAction.type === 'delete' ? <Trash2 size={36} /> : <Brain size={36} />}
+              </div>
+              
+              <div className="space-y-3">
+                <h3 className={`text-2xl font-bold ${pendingAction.type === 'delete' ? 'text-red-600' : 'text-natural-heading'}`}>
+                   {pendingAction.type === 'delete' ? "Delete Session?" : "Commit to Memory Vault?"}
+                </h3>
+                <p className="text-base text-natural-muted leading-relaxed">
+                  {pendingAction.type === 'delete' 
+                    ? "This action is permanent. The session history will be removed from your records and cannot be recovered."
+                    : "This will distill your dialogue into high-signal insights and secure them within your Memory Vault for future resonance."}
+                </p>
+              </div>
+
+              {isArchiving && archiveProgress && (
+                <div className="bg-natural-sub/30 rounded-2xl p-4 border border-natural-border/40 text-left space-y-2">
+                  <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-natural-muted">
+                    <span className="truncate max-w-[240px]">{archiveProgress.message}</span>
+                    <span>{archiveProgress.percent}%</span>
+                  </div>
+                  <div className="w-full bg-natural-sub/50 rounded-full h-1.5 overflow-hidden">
+                    <motion.div 
+                      className="bg-natural-heading h-full"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${archiveProgress.percent}%` }}
+                      transition={{ duration: 0.2 }}
+                    />
+                  </div>
+                  <p className="text-[9px] text-natural-muted leading-tight">
+                    Cerebral context digestion in progress...
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-3">
+                <button
+                  onClick={async () => {
+                    if (isArchiving) return;
+                    
+                    if (pendingAction.type === 'delete') {
+                       handleDeleteSession(pendingAction.index);
+                    } else {
+                       if (pendingAction.index === -1) {
+                         await handleArchive();
+                       } else {
+                         await handleArchivePastSession(sessionHistory[pendingAction.index], pendingAction.index);
+                       }
+                    }
+                    setPendingAction(null);
+                  }}
+                  className={`w-full py-5 text-white rounded-full text-sm font-black uppercase tracking-widest transition-all shadow-xl flex items-center justify-center gap-2 ${pendingAction.type === 'delete' ? 'bg-red-500 hover:bg-red-600 active:scale-95' : 'bg-natural-heading hover:bg-natural-text active:scale-95'}`}
+                >
+                  {isArchiving ? (
+                    <>
+                      <Loader2 size={18} className="animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    pendingAction.type === 'delete' ? "Delete Permanently" : "Save to Memory Vault"
+                  )}
+                </button>
+                
+                <button
+                  onClick={() => setPendingAction(null)}
+                  className="w-full py-5 bg-white border border-natural-border text-natural-muted rounded-full text-sm font-black uppercase tracking-widest hover:bg-natural-bg transition-all active:scale-95"
+                >
+                  Cancel
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {autoExtracted && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-50 bg-white/80 backdrop-blur-md flex items-center justify-center p-4 md:p-6 overflow-y-auto"
+          >
+            <motion.div 
+               initial={{ scale: 0.95, opacity: 0 }}
+               animate={{ scale: 1, opacity: 1 }}
+               exit={{ scale: 0.95, opacity: 0 }}
+               className="bg-white border border-natural-border shadow-2xl rounded-[2.5rem] p-6 md:p-10 max-w-lg w-full space-y-6 max-h-[90vh] flex flex-col"
+            >
+              <div className="flex items-center gap-3 border-b border-natural-border pb-4">
+                <div className="w-12 h-12 bg-natural-sage/10 text-natural-sage rounded-full flex items-center justify-center shrink-0">
+                  <Brain size={24} />
+                </div>
+                <div className="text-left">
+                  <h3 className="text-lg font-black text-natural-heading uppercase tracking-wider">
+                    Wisdom Extracted from Dialogue
+                  </h3>
+                  <p className="text-xs text-natural-muted">
+                    Pathfinder parsed your dialogue. Confirm which elements to securely store in your Memory Vault:
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto space-y-5 pr-1 text-left scrollbar-hide">
+                {autoExtracted.goals && autoExtracted.goals.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-natural-sage flex items-center gap-1.5 border-b border-natural-border/20 pb-1">
+                      <Sparkles size={12} /> Aspirations & Goals
+                    </h4>
+                    <ul className="space-y-2 pl-1.5 text-sm text-natural-text">
+                      {autoExtracted.goals.map((goal, idx) => {
+                        const isObj = typeof goal === 'object';
+                        const text = isObj ? (goal as any).text : goal;
+                        const isNew = isObj ? (goal as any).isNew : true;
+                        return (
+                          <li key={idx} className={`leading-relaxed flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!isNew ? 'opacity-70' : ''}`}>
+                            <span className="flex items-start gap-2 pt-0.5">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isNew ? 'bg-emerald-500' : 'bg-natural-muted/40'}`} />
+                              <span>{text}</span>
+                            </span>
+                            {renderBadge(isNew)}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {autoExtracted.people && autoExtracted.people.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-natural-sage flex items-center gap-1.5 border-b border-natural-border/20 pb-1">
+                      <Heart size={12} /> Social Circle Updates
+                    </h4>
+                    <div className="space-y-2 pl-1.5">
+                      {autoExtracted.people.map((p, idx) => (
+                        <div key={idx} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!p.isNew ? 'opacity-70' : ''}`}>
+                          <div className="space-y-0.5 flex-1">
+                            <span className="font-bold text-natural-heading">{p.name}</span>
+                            <span className="text-natural-muted"> — {p.description}</span>
+                          </div>
+                          {renderBadge(p.isNew)}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {autoExtracted.events && autoExtracted.events.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-natural-sage flex items-center gap-1.5 border-b border-natural-border/20 pb-1">
+                      <Calendar size={12} /> Key Events & Milestones
+                    </h4>
+                    <div className="space-y-2 pl-1.5">
+                      {autoExtracted.events.map((e, idx) => (
+                        <div key={idx} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!e.isNew ? 'opacity-70' : ''}`}>
+                          <div className="space-y-1 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-natural-heading">{e.title}</span>
+                              {e.dateOrTime && <span className="text-[10px] text-natural-sage bg-natural-sage/10 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">{e.dateOrTime}</span>}
+                            </div>
+                            <p className="text-xs text-natural-muted mt-0.5">{e.description}</p>
+                          </div>
+                          {renderBadge(e.isNew)}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {autoExtracted.habits && autoExtracted.habits.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-natural-sage flex items-center gap-1.5 border-b border-natural-border/20 pb-1">
+                      <Activity size={12} /> Habits & Routines
+                    </h4>
+                    <ul className="space-y-2 pl-1.5 text-sm text-natural-text">
+                      {autoExtracted.habits.map((habit, idx) => {
+                        const isObj = typeof habit === 'object';
+                        const text = isObj ? (habit as any).text : habit;
+                        const isNew = isObj ? (habit as any).isNew : true;
+                        return (
+                          <li key={idx} className={`leading-relaxed flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!isNew ? 'opacity-70' : ''}`}>
+                            <span className="flex items-start gap-2 pt-0.5">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isNew ? 'bg-emerald-500' : 'bg-natural-muted/40'}`} />
+                              <span>{text}</span>
+                            </span>
+                            {renderBadge(isNew)}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {autoExtracted.media && autoExtracted.media.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-natural-sage flex items-center gap-1.5 border-b border-natural-border/20 pb-1">
+                      <BookOpen size={12} /> Books & Media Resonance
+                    </h4>
+                    <div className="space-y-2.5 pl-1.5">
+                      {autoExtracted.media.map((med, idx) => (
+                        <div key={idx} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-2 ${!med.isNew ? 'opacity-70' : ''}`}>
+                          <div className="space-y-0.5 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {med.type === 'movie' || med.type === 'film' || med.type === 'show' ? <Film size={12} className="text-natural-muted shrink-0" /> : <BookOpen size={12} className="text-natural-muted shrink-0" />}
+                              <span className="font-bold text-natural-heading">{med.title}</span>
+                              {med.authorOrCreator && <span className="text-[10px] text-natural-muted uppercase font-semibold">by {med.authorOrCreator}</span>}
+                            </div>
+                            {med.insight && <p className="text-xs text-natural-muted italic leading-relaxed pl-4">"{med.insight}"</p>}
+                          </div>
+                          {renderBadge(med.isNew)}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {autoExtracted.backstory && autoExtracted.backstory.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-natural-sage flex items-center gap-1.5 border-b border-natural-border/20 pb-1">
+                      <Compass size={12} /> Life History & Context
+                    </h4>
+                    <div className="space-y-2 pl-1.5">
+                      {autoExtracted.backstory.map((item, idx) => (
+                        <div key={idx} className={`text-sm bg-natural-sage/[0.03] border border-natural-border/30 p-2.5 rounded-2xl flex items-start justify-between gap-3 ${!item.isNew ? 'opacity-70' : ''}`}>
+                          <div className="space-y-1.5 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[9px] font-black uppercase tracking-widest text-natural-sage bg-natural-sage/10 px-2 py-0.5 rounded-full inline-block">
+                                {item.categoryType}
+                              </span>
+                            </div>
+                            <p className="text-natural-heading leading-relaxed font-medium">{item.detail}</p>
+                          </div>
+                          {renderBadge(item.isNew)}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-natural-border">
+                <button
+                  type="button"
+                  onClick={() => {
+                    mentorService.commitExtractedMemories(autoExtracted);
+                    setAutoExtracted(null);
+                    setShowArchivedNote(true);
+                    setTimeout(() => setShowArchivedNote(false), 5000);
+                    if (startFreshAfterCommit) {
+                      startFreshSession();
+                      setStartFreshAfterCommit(false);
+                    }
+                  }}
+                  className="flex-1 py-4 bg-natural-heading text-white rounded-full text-xs font-black uppercase tracking-widest hover:bg-natural-text hover:opacity-90 transition-all active:scale-95 shadow-lg flex items-center justify-center gap-2"
+                >
+                  <CheckCircle2 size={16} /> Confirm & Save All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAutoExtracted(null);
+                    if (startFreshAfterCommit) {
+                      startFreshSession();
+                      setStartFreshAfterCommit(false);
+                    }
+                  }}
+                  className="flex-1 py-4 bg-white border border-natural-border text-natural-muted rounded-full text-xs font-black uppercase tracking-widest hover:bg-natural-bg transition-all active:scale-95 flex items-center justify-center gap-2"
+                >
+                  <X size={16} /> Discard Memories
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {deletedSession && (
+          <motion.div 
+            initial={{ opacity: 0, y: 50 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 50 }}
+            className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-natural-text text-white px-6 py-3 rounded-full text-xs font-bold shadow-xl flex items-center justify-center gap-4 z-50"
+          >
+            <span>Session deleted.</span>
+            <button onClick={handleUndeleteSession} className="flex items-center gap-1 text-natural-border hover:text-white underline">
+              <Undo size={12} /> Undo
+            </button>
+          </motion.div>
+        )}
+
+        {showArchivedNote && (
+          <motion.div 
+            initial={{ opacity: 0, y: 50 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 50 }}
+            className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-natural-sage text-white px-6 py-3 rounded-full text-xs shadow-xl flex items-center justify-center gap-2 z-50"
+          >
+            <CheckCircle2 size={16} />
+            Session Insights Stored in Memory Vault
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

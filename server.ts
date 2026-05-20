@@ -4,7 +4,7 @@ import { createServer as createViteServer } from "vite";
 import * as cheerio from "cheerio";
 import mammoth from "mammoth";
 import multer from "multer";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 import * as _pdf from "pdf-parse";
 const pdf = (_pdf as any).default || _pdf;
 
@@ -19,11 +19,273 @@ function getGeminiClient() {
       httpOptions: {
         headers: {
           "User-Agent": "aistudio-build",
-        }
+        },
+        timeout: 240000,
       }
     });
   }
   return ai;
+}
+
+function parseGeminiError(error: any) {
+  let status = error.status;
+  let message = error.message || "An unknown intelligence error occurred.";
+
+  if (!status && error.message) {
+    try {
+      const rawMessage = error.message.replace(/^ApiError:\s*/, "");
+      const parsed = JSON.parse(rawMessage);
+      if (parsed.error && parsed.error.code) status = parsed.error.code;
+      if (parsed.error && parsed.error.message) message = parsed.error.message;
+    } catch (e) {
+      if (error.message.includes("429")) status = 429;
+      if (error.message.includes("503")) status = 503;
+    }
+  }
+
+  // Ensure status is classified into a valid HTTP status code (integer from 100 to 599)
+  let validStatus = 500;
+  if (typeof status === "number" && status >= 100 && status < 600) {
+    validStatus = status;
+  } else if (typeof status === "string") {
+    if (status === "RESOURCE_EXHAUSTED" || error.message?.includes("RESOURCE_EXHAUSTED")) {
+      validStatus = 429;
+    } else {
+      const parsedStatus = parseInt(status, 10);
+      if (!isNaN(parsedStatus) && parsedStatus >= 100 && parsedStatus < 600) {
+        validStatus = parsedStatus;
+      }
+    }
+  }
+
+  // Fallback to check if the error message is related to resource saturation or rate limits
+  if (error.message && (error.message.includes("quota") || error.message.includes("limit") || error.message.includes("RESOURCE_EXHAUSTED"))) {
+    validStatus = 429;
+  }
+
+  return { status: validStatus, message };
+}
+
+async function generateContentWithFallback(params: any): Promise<any> {
+  const gemini = getGeminiClient();
+  if (!gemini) {
+    throw new Error("Gemini API key not configured on server");
+  }
+
+  const primaryModel = params.model || "gemini-flash-latest";
+  
+  // Flash model rotation to mitigate quota exhaustion. 
+  // We include older stable aliases that might have separate quota buckets in some environments.
+  const flashModels = [
+    "gemini-flash-latest", 
+    "gemini-3.1-flash-lite", 
+    "gemini-3.5-flash",
+    "gemini-1.5-flash-8b"
+  ];
+  
+  // If the request specifically asked for something else, put it first
+  const modelsToTry = flashModels.includes(primaryModel) 
+    ? flashModels.filter((m, i, self) => self.indexOf(m) === i) // unique flash models
+    : [primaryModel, ...flashModels];
+
+  let lastError = null;
+  for (const modelName of modelsToTry) {
+    // Inner loop for immediate retries on transient errors (like 503)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await gemini.models.generateContent({ ...params, model: modelName });
+      } catch (error: any) {
+        lastError = error;
+        const { status } = parseGeminiError(error);
+        
+        // If it's a 503 (Overloaded), wait a tiny bit and retry the SAME model once
+        if (status === 503 && attempt === 0) {
+          console.warn(`[Gemini] ${modelName} overloaded (503). Retrying once...`);
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          continue;
+        }
+
+        // If it is a rate limit or quota exhaustion (429), try the NEXT model in the list
+        if (status === 429 && modelName !== modelsToTry[modelsToTry.length - 1]) {
+          console.warn(`[Gemini] Model ${modelName} quota reached (429). Retrying with next fallback...`);
+          break; // Break inner loop to move to next model in outer loop
+        }
+        
+        // If we've exhausted all attempts/models or it's a non-retryable error (400, etc.)
+        throw error;
+      }
+    }
+  }
+  
+  throw lastError;
+}
+
+function shouldTriggerSearchAuto(prompt: string): boolean {
+  const lower = prompt.toLowerCase();
+  // Don't auto-search on extremely short or conversational terms
+  if (lower.length < 5) return false;
+  
+  const searchKeywords = [
+    "search", "lookup", "look up", "news", "weather", "recent", "gdp of", "population of",
+    "stock price", "price of", "latest", "current", "facts on", "tell me about", "who is", "what is the current",
+    "release date", "what happened with", "fact check", "today's news", "yesterday", "this week", "who won",
+    "game score", "now playing", "current info on", "real-time", "real time"
+  ];
+  
+  return searchKeywords.some(kw => lower.includes(kw));
+}
+
+async function refineSearchQuery(prompt: string): Promise<string> {
+  const gemini = getGeminiClient();
+  if (!gemini) return prompt.substring(0, 100);
+
+  // Clean the prompt from any added meta-instructions prefix
+  const cleanPrompt = prompt.replace(/\[INTENT:[^\]]+\]/g, "").trim();
+
+  try {
+    const response = await generateContentWithFallback({
+      model: "gemini-3.1-flash-lite",
+      contents: `You are an AI search query optimization assistant. Extract a concise, effective 2-to-5 word keywords-only search query (suitable for a search engine like DuckDuckGo) designed to find up-to-date facts required to answer the following user prompt.
+      
+      User input: "${cleanPrompt}"
+      
+      Rules:
+      1. Return ONLY the search query keywords.
+      2. No punctuation, no quotes, no conversational filler, no question words.
+      
+      Optimized Search Query:`,
+    });
+    const resultText = response.text || "";
+    const cleaned = resultText.replace(/["'“”‘’]/g, "").trim();
+    if (cleaned && cleaned.length > 2) {
+      return cleaned;
+    }
+  } catch (error) {
+    console.warn("[Search] Error refining search query with Gemini, using substring fallback:", error);
+  }
+
+  // Fallback to simpler keyword extraction if AI call fails
+  return cleanPrompt.substring(0, 80).replace(/[?:!,"']/g, "");
+}
+
+async function searchWebWithCheerio(query: string): Promise<{ title: string; url: string; snippet: string }[]> {
+  const cleanQ = query.trim();
+  if (!cleanQ) return [];
+
+  const results: { title: string; url: string; snippet: string }[] = [];
+  
+  // First attempt: html.duckduckgo.com (GET)
+  try {
+    const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(cleanQ)}`;
+    console.log(`[Search] Querying DDG HTML: ${searchUrl}`);
+    const response = await fetch(searchUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
+      }
+    });
+
+    if (response.ok) {
+      const html = await response.text();
+      const $ = cheerio.load(html);
+
+      $(".result").each((index, elem) => {
+        if (results.length >= 5) return;
+        const titleElem = $(elem).find(".result__title a");
+        const title = titleElem.text().trim();
+        let url = titleElem.attr("href") || "";
+        const snippet = $(elem).find(".result__snippet").text().trim();
+
+        if (url && url.includes("uddg=")) {
+          try {
+            const rawUrl = url.split("uddg=")[1];
+            if (rawUrl) {
+              url = decodeURIComponent(rawUrl.split("&")[0]);
+            }
+          } catch (e) {}
+        }
+
+        if (title && url && snippet) {
+          results.push({ title, url, snippet });
+        }
+      });
+    } else {
+      console.warn(`[Search] DDG HTML returned status ${response.status}`);
+    }
+  } catch (err) {
+    console.error(`[Search] DDG HTML fetch error:`, err);
+  }
+
+  // Second attempt fallback: lite.duckduckgo.com (POST)
+  if (results.length === 0) {
+    try {
+      console.log(`[Search] Falling back to DDG Lite for query: ${cleanQ}`);
+      const response = await fetch("https://lite.duckduckgo.com/lite/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36"
+        },
+        body: `q=${encodeURIComponent(cleanQ)}`
+      });
+
+      if (response.ok) {
+        const html = await response.text();
+        const $ = cheerio.load(html);
+        
+        $("td.result-snippet").each((index, elem) => {
+          if (results.length >= 5) return;
+          const row = $(elem).closest("tr");
+          const prevRow = row.prev("tr");
+          const linkElem = prevRow.find("a.result-link");
+          const title = linkElem.text().trim();
+          let url = linkElem.attr("href") || "";
+          const snippet = $(elem).text().trim();
+
+          if (title && url && snippet) {
+            results.push({ title, url, snippet });
+          }
+        });
+      }
+    } catch (fallbackErr) {
+      console.error("[Search] DDG Lite fetch error:", fallbackErr);
+    }
+  }
+
+  // Third attempt fallback: Yahoo Search HTML scraping (GET)
+  if (results.length === 0) {
+    try {
+      console.log(`[Search] Falling back to Yahoo Search for query: ${cleanQ}`);
+      const searchUrl = `https://search.yahoo.com/search?p=${encodeURIComponent(cleanQ)}`;
+      const response = await fetch(searchUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36"
+        }
+      });
+
+      if (response.ok) {
+        const html = await response.text();
+        const $ = cheerio.load(html);
+
+        $("div.algo").each((index, elem) => {
+          if (results.length >= 5) return;
+          const titleLink = $(elem).find("h3.title a");
+          const title = titleLink.text().trim();
+          const url = titleLink.attr("href") || "";
+          const snippet = $(elem).find(".compText").text().trim();
+
+          if (title && url && snippet) {
+            results.push({ title, url, snippet });
+          }
+        });
+      }
+    } catch (yahooErr) {
+      console.error("[Search] Yahoo search fallback error:", yahooErr);
+    }
+  }
+
+  console.log(`[Search] Retrieved ${results.length} organic search results for query: "${cleanQ}"`);
+  return results;
 }
 
 async function summarizeContent(text: string, source: string) {
@@ -38,24 +300,20 @@ async function summarizeContent(text: string, source: string) {
   ${text.substring(0, 20000)}`;
 
   try {
-    const response = await gemini.models.generateContent({
+    const response = await generateContentWithFallback({
       model: "gemini-3.1-flash-lite",
       contents: prompt,
     });
     return response.text || text.substring(0, 5000);
   } catch (error: any) {
     console.error("Summarization error:", error);
-    let status = error.status;
-    if (!status && error.message) {
-      try {
-        const parsed = JSON.parse(error.message);
-        if (parsed.error && parsed.error.code) status = parsed.error.code;
-      } catch (e) {
-        if (error.message.includes("429")) status = 429;
-      }
-    }
+    const { status } = parseGeminiError(error);
+    
     if (status === 429) {
-      return text.substring(0, 3000) + "... (Summarization failed: Daily AI quota reached. Please try again tomorrow.)";
+      return text.substring(0, 3000) + "... (Summarization paused: AI quota reached. Resuming tomorrow.)";
+    }
+    if (status === 503) {
+      return text.substring(0, 3000) + "... (Summarization delayed: AI is over capacity. Please try again in a moment.)";
     }
     return text.substring(0, 3000) + "... (Summarization failed)";
   }
@@ -126,7 +384,7 @@ app.get("/api/health", (req, res) => {
       CRITICAL: Use the [CORE_INSIGHT] and [GUIDANCE] tags. Do NOT include an [ANALYSIS] section.
       Keep the [GUIDANCE] message concise (2-3 sentences).`;
 
-      const response = await gemini.models.generateContent({
+      const response = await generateContentWithFallback({
         model: "gemini-3.1-flash-lite",
         contents: [{ role: "user", parts: [{ text: prompt }] }],
       });
@@ -134,31 +392,57 @@ app.get("/api/health", (req, res) => {
       res.json({ text: response.text });
     } catch (error: any) {
       console.error("Opening API Error:", error);
-      let status = error.status;
-      if (!status && error.message) {
-        try {
-          const parsed = JSON.parse(error.message);
-          if (parsed.error && parsed.error.code) status = parsed.error.code;
-        } catch (e) {
-          if (error.message.includes("429")) status = 429;
-        }
+      const { status, message } = parseGeminiError(error);
+      
+      if (status === 429) {
+        return res.status(429).json({ error: "Pathfinder is currently at rest. Please try again in a little while." });
       }
-      res.status(status || 500).json({ error: error.message || "Failed to generate opening" });
+      if (status === 503) {
+        return res.status(503).json({ error: "Pathfinder is currently overwhelmed by the collective's thoughts. Please try again in a few moments." });
+      }
+      
+      res.status(status).json({ error: message });
     }
   });
 
   app.post("/api/mentor", async (req, res) => {
-    const { prompt, attachments, context } = req.body;
+    const { prompt, attachments, context, searchWeb } = req.body;
     const gemini = getGeminiClient();
     if (!gemini) {
       return res.status(500).json({ error: "Gemini API key not configured on server" });
     }
 
     try {
+      let searchUsed = null;
+      let finalPrompt = prompt || "";
+
+      const userWantsSearch = searchWeb === true || shouldTriggerSearchAuto(finalPrompt);
+      if (userWantsSearch) {
+        console.log(`[Search] Triggering search query refinement. Explicit request: ${searchWeb === true}`);
+        const searchQuery = await refineSearchQuery(finalPrompt);
+        console.log(`[Search] Query refined: "${searchQuery}"`);
+        const searchResults = await searchWebWithCheerio(searchQuery);
+        
+        if (searchResults && searchResults.length > 0) {
+          searchUsed = {
+            query: searchQuery,
+            results: searchResults
+          };
+          
+          finalPrompt = `${finalPrompt}\n\n[FACTUAL_WEB_SEARCH_CONTEXT]:\nThe user requested a web search or their prompt was factual. DuckDuckGo Search parsed with Cheerio returned:
+${searchResults.map((r: any, idx: number) => `Source #${idx + 1}:
+Title: ${r.title}
+URL: ${r.url}
+Snippet: ${r.snippet}`).join("\n\n")}
+
+Use this fresh web information directly in your answer. Integrate these details as Pathfinder. Include citation links inline using standard markdown e.g. [Title](URL) if citing specific facts. Avoid phrases like "based on my search results," keep your voice warm and natural.`;
+        }
+      }
+
       const contents = [{
         role: "user",
         parts: [
-          { text: prompt || "" },
+          { text: finalPrompt },
           ...(attachments || []).map((att: any) => ({
             inlineData: {
               mimeType: att.mimeType,
@@ -168,8 +452,8 @@ app.get("/api/health", (req, res) => {
         ]
       }];
 
-      const response = await gemini.models.generateContent({
-        model: "gemini-3.1-flash-lite",
+      const response = await generateContentWithFallback({
+        model: "gemini-flash-latest",
         contents,
         config: {
           systemInstruction: `You are Pathfinder, a sophisticated, intuitive, and deeply empathetic life mentor. 
@@ -188,62 +472,59 @@ app.get("/api/health", (req, res) => {
           - Do not "report" back their history. Instead, use it as a lens. (e.g., instead of "I see your child is important," try "The way you're approaching this reminds me of the legacy you mentioned wanting to build for your children.")
           - Social Relevance: Only mention specific people from their social landscape when they are relevant to the tension of the conversation or the user's current growth phase.
 
-          RESPONSE ARCHITECTURE:
-          
-          [CORE_INSIGHT]: A single, sharp, and poetic observation. This is a bell-strike that encapsulates the "vibe" of the current moment. Not a summary, but a truth.
-          
-          [GUIDANCE]: Your primary conversational voice. This is the living dialogue. 
-          - Prioritize LISTENING and reflecting.
-          - Avoid bullet points here unless strictly necessary for clarity.
-          - Let the conversation breathe. 
-          - End with an organic invitation to continue, or a prompt for deeper reflection only if the moment is right.
+          RESPONSE ARCHITECTURE (DYNAMIC):
+          You MUST choose between two modes based on the current state of the conversation:
 
-          [ANALYSIS]: Your internal "Strategic Compass." This should feel like the private notes of a world-class advisor. You are NO LONGER restricted to rigid headers. Instead, provide a few focused insights using Markdown.
-          You MAY include things like:
-          - ### Patterns in Play: Identify the psychological or situational rhythms appearing now.
-          - ### Narrative Alignment: How this moment fits into their larger "Mythology" or life story.
-          - ### The Long Game: Strategic considerations for the next 6-12 months.
-          - ### Immediate Calibrations: 1-2 small, high-impact actions to regain balance.
-          - ### A Question for the Quiet: A heavy question for them to sit with after the chat.
+          1. NATURAL DIALOGUE (Default):
+             - Do NOT use [CORE_INSIGHT], [GUIDANCE], or [ANALYSIS] tags.
+             - Speak like a human mentor (1-3 sentences).
+             - Focus on listening, reflecting, and keeping the flow natural.
+
+          2. STRATEGIC REFLECTION (Only if the user explicitly asks for analysis/summary, OR if they are concluding the session with words like "thanks", "goodbye", "done", "finished"):
+             - Use [CORE_INSIGHT]: A sharp, poetic bell-strike (1 sentence).
+             - Use [GUIDANCE]: Empathetic concluding or summarizing dialogue.
+             - Use [ANALYSIS]: Strategic Compass notes with Markdown headers (### Patterns in Play, ### The Long Game).
 
           USER CONTEXT & MEMORY BANK:
           ${context || "The user is a blank canvas. Listen closely to color it."}
 
-          Always prioritize the human connection over the "AI structure." Be the voice they need right now.`,
+          Always prioritize the human connection over the rules of structure.`,
         },
       });
 
-      res.json({ text: response.text });
+      res.json({ text: response.text, searchUsed });
     } catch (error: any) {
       console.error("Mentor API Error Details:", error);
+      const { status, message } = parseGeminiError(error);
       
-      let status = error.status;
-      if (!status && error.message) {
-        try {
-          const parsed = JSON.parse(error.message);
-          if (parsed.error && parsed.error.code) status = parsed.error.code;
-        } catch (e) {
-          if (error.message.includes("429")) status = 429;
-        }
-      }
-      
-      const statusCode = status || 500;
-      const errorMessage = error.message || "Failed to get advice from mentor";
-      
-      if (statusCode === 429) {
+      if (status === 429) {
         return res.status(429).json({ 
           error: "You've reached Pathfinder's daily limits. Please try again soon." 
         });
       }
+
+      if (status === 503) {
+        return res.status(503).json({ 
+          error: "Pathfinder is currently deep in thought and experiencing high demand. Please try again in a few moments." 
+        });
+      }
       
-      res.status(statusCode).json({ 
-        error: errorMessage,
+      res.status(status).json({ 
+        error: message,
         stack: process.env.NODE_ENV === 'development' ? error.stack : undefined 
       });
     }
   });
 
-  app.post("/api/extract-document", upload.single("file"), async (req, res) => {
+  app.post("/api/extract-document", (req, res, next) => {
+    upload.single("file")(req, res, (err) => {
+      if (err) {
+        console.error("Multer error:", err);
+        return res.status(400).json({ error: err.message || "File upload failed" });
+      }
+      next();
+    });
+  }, async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ error: "No file uploaded" });
     }
@@ -264,7 +545,54 @@ app.get("/api/health", (req, res) => {
         return res.status(400).json({ error: "Unsupported file format" });
       }
 
-      res.json({ content: rawText.trim() });
+      const text = rawText.trim();
+      
+      // Auto-detect if it's a resume/CV and extract professional history if so
+      let resumeData = null;
+      if (text.length > 100) {
+        const lowerText = text.toLowerCase();
+        const isResume = lowerText.includes("resume") || 
+                         lowerText.includes("curriculum vitae") || 
+                         lowerText.includes("experience") && (lowerText.includes("education") || lowerText.includes("skills"));
+        
+        if (isResume) {
+          console.log(`[Extract] Detected potential resume: ${fileName}. Extracting structured history...`);
+          try {
+            const prompt = `Analyze the following extracted text from a document named "${fileName}". 
+            It appears to be a professional resume or CV.
+            
+            EXTRACT AND STRUCTURE the professional narrative and history:
+            1. Professional Summary (A concise 2-3 sentence overview of their career identity).
+            2. Key Work History (Focus on roles, companies, and major accomplishments/responsibilities).
+            3. Core Skills & Expertise.
+            4. Notable Education or Credentials.
+            
+            Return the result in a clean, human-readable format that Pathfinder (a life mentor) can use to "know" this person better. Use Markdown.
+            
+            Document Text:
+            ${text.substring(0, 10000)}`;
+
+            const response = await generateContentWithFallback({
+              model: "gemini-3.1-flash-lite",
+              contents: prompt,
+            });
+            
+            if (response.text) {
+              resumeData = {
+                type: "resume",
+                extractedNarrative: response.text
+              };
+            }
+          } catch (aiErr) {
+            console.error("AI Resume analysis failed:", aiErr);
+          }
+        }
+      }
+
+      res.json({ 
+        content: text,
+        resumeData
+      });
     } catch (error) {
       console.error("Error extracting document:", error);
       res.status(500).json({ error: "Failed to extract text from document" });
@@ -312,30 +640,139 @@ app.get("/api/health", (req, res) => {
       res.json({ imageUrl: base64ImageBytes });
     } catch (error: any) {
       console.error("Image generation error:", error);
+      const { status, message } = parseGeminiError(error);
       
-      let status = error.status;
-      if (!status && error.message) {
-        try {
-          const parsed = JSON.parse(error.message);
-          if (parsed.error && parsed.error.code) status = parsed.error.code;
-        } catch (e) {
-          if (error.message.includes("429")) status = 429;
-        }
-      }
-      const statusCode = status || 500;
-      let message = "Failed to generate image";
-
-      if (statusCode === 429 || statusCode === 403) {
-        console.warn("Quota exceeded or access denied for Gemini image generation. Falling back to placeholder.");
+      if (status === 429 || status === 403 || status === 503) {
+        console.warn(`Quota exceeded or access denied (${status}) for Gemini image generation. Falling back to placeholder.`);
         const seed = prompt.replace(/[^a-zA-Z0-9]/g, "").substring(0, 10);
         return res.json({ imageUrl: `https://picsum.photos/seed/${seed}/800/600` });
-      } else if (statusCode === 404) {
-        message = "Image generation model not found or not supported.";
-      } else if (error.message) {
-        message = error.message;
+      } else if (status === 404) {
+        return res.status(404).json({ error: "Image generation model not found or not supported." });
       }
       
-      res.status(statusCode).json({ error: message });
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post("/api/parse-memories", async (req, res) => {
+    const { history, existingMemories } = req.body;
+    const gemini = getGeminiClient();
+    if (!gemini) {
+      return res.status(500).json({ error: "Gemini API key not configured on server" });
+    }
+
+    if (!history || !Array.isArray(history) || history.length === 0) {
+      return res.json({ goals: [], people: [], events: [], habits: [], media: [], backstory: [] });
+    }
+
+    const dialogue = history
+      .map((h: any) => `${h.role?.toUpperCase() || "USER"}: ${h.content}`)
+      .join("\n");
+
+    const prompt = `You are Pathfinder's parsing agent. Analyze this conversation history between the user and Pathfinder (a mentor) to extract high-signal structured information for the user's permanent Memory Vault. 
+
+CRITICAL - AVOID DUPLICATIVE OR REDUNDANT EXTRACTS:
+If an item (goal, person, event, habit, media, or backstory) is ALREADY recorded in the user's Memory Vault, do NOT extract it. Below are the existing user memories. Use this list to deduplicate and only extract brand-new entries or significant updates/mutations of existing details:
+
+EXISTING MEMORIES IN VAULT:
+${existingMemories || "No existing memories."}
+
+Only extract items that were clearly and explicitly mentioned in the conversation by the user or firmly agreed upon. Do not extrapolate, invent, or hallucinate. Keep all entries extremely concise (under 20 words each).
+
+Extract items into these 6 categories if present:
+1. goals (aspirations, ambitions, or dreams the user wants to achieve)
+2. people (new people, friends, family members, or colleagues mentioned in user's life - we need their name and a brief description of who they are/their role)
+3. events (notable upcoming events, milestones, or happenings mentioned - title, dateOrTime if known, and description of significance)
+4. habits (habits mentioned that the user is practicing, trying to build, or trying to break)
+5. media (books, articles, podcasts, movies, or other media mentioned being read/watched/recommended. Support fields: title, authorOrCreator, type (e.g., 'book' or 'movie'), insight)
+6. backstory (key historical chapters, upbringing details, past environment/hometown, major past hardships, past incarceration, career shifts, and significant lived experiences that shape who they are today. Each background detail must include a 'detail' string and a 'categoryType' specifying whether it fits 'personal' [for general backstory/history], 'constraint' [for major past/present life struggles, barriers or legal/personal restrictions], or 'value' [if it is a past lesson shaping their core values])
+
+Response Schema must be respected. Return empty arrays if a category has no items.
+
+CONVERSATION:
+${dialogue}`;
+
+    try {
+      const response = await generateContentWithFallback({
+        model: "gemini-3.1-flash-lite",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              goals: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: "Ambitions or aspirations."
+              },
+              people: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    name: { type: Type.STRING },
+                    description: { type: Type.STRING }
+                  },
+                  required: ["name", "description"]
+                },
+                description: "Social landscape updates."
+              },
+              events: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    dateOrTime: { type: Type.STRING },
+                    description: { type: Type.STRING }
+                  },
+                  required: ["title", "description"]
+                },
+                description: "Significant upcoming events or milestones."
+              },
+              habits: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: "Regular routines or behaviors mentioned."
+              },
+              media: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    authorOrCreator: { type: Type.STRING },
+                    type: { type: Type.STRING },
+                    insight: { type: Type.STRING }
+                  },
+                  required: ["title"]
+                },
+                description: "Books, movies, or other media."
+              },
+              backstory: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    detail: { type: Type.STRING, description: "Deep background, past transition milestone, upbringing context, or historical lived experience." },
+                    categoryType: { type: Type.STRING, description: "Must be 'personal', 'constraint', or 'value'." }
+                  },
+                  required: ["detail", "categoryType"]
+                },
+                description: "Major pieces of user history, upbringing, past experiences, past environments, and lived obstacles."
+              }
+            },
+            required: ["goals", "people", "events", "habits", "media", "backstory"]
+          }
+        }
+      });
+
+      const responseText = response.text || "{}";
+      res.json(JSON.parse(responseText));
+    } catch (error: any) {
+      console.error("Parse Memories Error:", error);
+      res.json({ goals: [], people: [], events: [], habits: [], media: [], backstory: [] });
     }
   });
 
@@ -347,39 +784,68 @@ app.get("/api/health", (req, res) => {
     }
 
     try {
-      const prompt = `Based on the following user context, find 3-5 of the latest news headlines that would be highly relevant to their current goals, constraints, or interests. 
-      
+      const prompt = `You are a strategic signal scout. Your task is to perform a Google Search for 3-5 of the most relevant, recent (last 30 days) news headlines, technology shifts, or cultural signals that directly resonate with the following user's personal growth journey, interests, or current challenges.
+
       User Context:
       ${context}
-      
-      Focus on topics like personal development, technology, travel, or anything specifically mentioned in their history.
 
-      IMPORTANT: Return your response as a valid JSON object with a single key "news" containing an array of objects. Each object must have:
-      - "title": The news headline
-      - "summary": A 2-3 sentence AI summary of why this is relevant to the user's focus
-      - "url": The direct web link to the article from the search results.
-      
-      Do NOT return any other text or markdown formatting outside the JSON object. Just the JSON.`;
+      FOCUS AREAS: Personal development, AI/Tech relevant to their goals, travel/hobbies mentioned, or strategic advice for their current challenges.
 
-      const response = await gemini.models.generateContent({
+      CONSTRAINTS:
+      - Use the Google Search tool to find REAL, current news.
+      - Return your findings AS A JSON OBJECT.
+      - Each "summary" should be a high-signal, 2-3 sentence AI insight explaining precisely WHY this is relevant to the user's specific path.
+
+      RESPONSE FORMAT (Strict JSON):
+      {
+        "news": [
+          {
+            "title": "Headline of the artifact",
+            "summary": "AI resonance explanation...",
+            "url": "Direct link to source"
+          }
+        ]
+      }`;
+
+      const response = await generateContentWithFallback({
         model: "gemini-3.1-flash-lite",
         contents: [{ role: "user", parts: [{ text: prompt }] }],
+        tools: [{ googleSearch: {} }],
         config: {
-          tools: [{ googleSearch: {} }],
           responseMimeType: "application/json"
         },
       });
 
       const jsonStr = response.text || "{\"news\": []}";
-      const parsed = JSON.parse(jsonStr);
+      let parsed;
+      try {
+        // Try cleaning markdown code blocks if the model ignored responseMimeType
+        const cleanedStr = jsonStr.replace(/```json\n?|\n?```/g, "").trim();
+        parsed = JSON.parse(cleanedStr);
+      } catch (e) {
+        // Fallback catch-all for any JSON-like structure
+        const match = jsonStr.match(/\{[\s\S]*\}/);
+        if (match) {
+          try {
+            parsed = JSON.parse(match[0]);
+          } catch (e2) {
+             throw new Error("Failed to parse structural signals.");
+          }
+        } else {
+          throw new Error("Alignment sequence failed.");
+        }
+      }
       
-      // Secondary fallback for URLs if model didn't provide specific search-derived links
+      // Grounding URL synchronization
       const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
       if (groundingChunks && Array.isArray(parsed.news)) {
         parsed.news = parsed.news.map((item: any, index: number) => {
-          // Only override if the model provided a placeholder or invalid URL
-          if (!item.url || item.url === "#" || item.url === "placeholder") {
-            item.url = groundingChunks[index]?.web?.uri || groundingChunks[0]?.web?.uri || "#";
+          // If the model didn't provide a real URL, or provided a generic search URL, try to pull from chunks
+          const hasGenericUrl = !item.url || item.url.includes("google.com/search") || item.url === "#";
+          if (hasGenericUrl && groundingChunks[index]?.web?.uri) {
+            item.url = groundingChunks[index].web.uri;
+          } else if (hasGenericUrl && groundingChunks[0]?.web?.uri) {
+             item.url = groundingChunks[0].web.uri;
           }
           return item;
         });
@@ -388,34 +854,27 @@ app.get("/api/health", (req, res) => {
       res.json(parsed);
     } catch (error: any) {
       console.error("News API Error Details:", error);
+      const { status, message } = parseGeminiError(error);
       
-      // Attempt to extract status from ApiError or error object
-      let status = error.status;
-      if (!status && error.message) {
-        try {
-          const parsed = JSON.parse(error.message);
-          if (parsed.error && parsed.error.code) {
-            status = parsed.error.code;
-          }
-        } catch (e) {
-          // Message not JSON
-        }
-      }
-      
-      const statusCode = status || 500;
-      if (statusCode === 429) {
+      if (status === 429) {
         return res.status(429).json({ 
           error: "Pathfinder's real-time connection is currently saturated due to high demand. Please try again in a few moments." 
         });
       }
+
+      if (status === 503) {
+         return res.status(503).json({ 
+          error: "The news signal scout is temporarily overloaded. Please try again in a moment." 
+        });
+      }
       
-      if (statusCode === 404) {
+      if (status === 404) {
         return res.status(404).json({
           error: "The intelligence module for global signals is currently being updated. Please try again shortly."
         });
       }
       
-      res.status(statusCode).json({ error: "Failed to fetch aligned news. Please try again." });
+      res.status(status).json({ error: message || "Failed to fetch aligned news. Please try again." });
     }
   });
 
@@ -448,6 +907,15 @@ app.get("/api/health", (req, res) => {
       console.error("Error searching books:", error);
       res.status(500).json({ error: "Failed to search books" });
     }
+  });
+
+  // Global error handler for API routes
+  app.use("/api", (err: any, req: any, res: any, next: any) => {
+    console.error("API Error Handler:", err);
+    res.status(err.status || 500).json({ 
+      error: err.message || "Internal Server Error",
+      stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
+    });
   });
 
   // Vite middleware for development

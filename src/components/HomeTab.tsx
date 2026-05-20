@@ -16,8 +16,10 @@ import {
   ChevronUp,
   Loader2,
   Signal,
-  RefreshCcw
+  RefreshCcw,
+  Sparkles
 } from "lucide-react";
+import { Tooltip } from "./Tooltip";
 import { MOODS, getMoodById } from "../constants";
 import { mentorService } from "../services/mentorService";
 import { memoryService, Memory } from "../services/memoryService";
@@ -37,6 +39,7 @@ interface HomeTabProps {
 
 export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
   const [reflection, setReflection] = useState<string>("");
+  const [vaultEcho, setVaultEcho] = useState<Memory | null>(null);
   const [reflectionInput, setReflectionInput] = useState<string>("");
   const [meditationInput, setMeditationInput] = useState<string>("");
   const [isMeditating, setIsMeditating] = useState(false);
@@ -71,6 +74,13 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
   useEffect(() => {
     setMoodHistory(memoryService.getMoodHistory());
     setFocusItems(focusService.getFocusItems());
+
+    // Stochastic Resurfacing: Pick a random memory to echo on home
+    const memories = memoryService.getMemories().filter(m => !m.isForgotten && m.category !== 'mood');
+    if (memories.length > 0) {
+      const randomMemo = memories[Math.floor(Math.random() * memories.length)];
+      setVaultEcho(randomMemo);
+    }
   }, []);
 
   useEffect(() => {
@@ -364,17 +374,18 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                   </div>
                   <div className="grid grid-cols-5 gap-2">
                     {MOODS.map(mood => (
-                      <button
-                        key={mood.id}
-                        onClick={() => handleMoodSelect(mood.id)}
-                        className={`
-                          flex flex-col items-center gap-2 p-3 rounded-2xl transition-all
-                          ${currentMood === mood.id ? mood.color + " ring-2 ring-current ring-offset-2" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"}
-                        `}
-                      >
-                        {mood.icon}
-                        <span className="text-[8px] font-bold uppercase tracking-tighter">{mood.label}</span>
-                      </button>
+                      <Tooltip key={mood.id} content={mood.label}>
+                        <button
+                          onClick={() => handleMoodSelect(mood.id)}
+                          className={`
+                            flex flex-col items-center gap-2 p-3 rounded-2xl transition-all
+                            ${currentMood === mood.id ? mood.color + " ring-2 ring-current ring-offset-2" : "bg-natural-sub text-natural-muted hover:bg-natural-earth"}
+                          `}
+                        >
+                          {mood.icon}
+                          <span className="text-[8px] font-bold uppercase tracking-tighter">{mood.label}</span>
+                        </button>
+                      </Tooltip>
                     ))}
                   </div>
                 </motion.div>
@@ -455,18 +466,22 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                         {item.recurrence}
                       </span>
                       <div className="flex gap-2">
-                         <button 
-                          onClick={() => toggleFocusStatus(item.id)}
-                          className="p-1 hover:text-natural-sage transition-colors"
-                        >
-                          <Compass size={12} className={item.isActive ? "text-natural-sage" : "text-natural-muted"} />
-                        </button>
-                        <button 
-                          onClick={() => handleDeleteFocus(item.id)}
-                          className="p-1 hover:text-red-400 transition-colors"
-                        >
-                          <X size={12} />
-                        </button>
+                         <Tooltip content={item.isActive ? "Active Focus" : "Set as Active Focus"}>
+                           <button 
+                            onClick={() => toggleFocusStatus(item.id)}
+                            className="p-1 hover:text-natural-sage transition-colors"
+                          >
+                            <Compass size={12} className={item.isActive ? "text-natural-sage" : "text-natural-muted"} />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Remove from focus list">
+                          <button 
+                            onClick={() => handleDeleteFocus(item.id)}
+                            className="p-1 hover:text-red-400 transition-colors"
+                          >
+                            <X size={12} />
+                          </button>
+                        </Tooltip>
                       </div>
                     </div>
                     <p className="text-xs italic serif leading-relaxed text-natural-heading">"{item.content}"</p>
@@ -512,6 +527,60 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
               </button>
             </div>
           </div>
+
+          {/* Vault Echo / Flashback */}
+          {vaultEcho && (
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="card-natural p-10 bg-natural-sage/5 border-natural-sage/20 relative overflow-hidden group"
+            >
+              <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform duration-700">
+                <Database size={80} />
+              </div>
+              <div className="flex justify-between items-start mb-8">
+                <div>
+                  <h4 className="text-[10px] uppercase tracking-widest font-black text-natural-sage mb-2">Vault Flashback</h4>
+                  <h3 className="text-2xl serif text-natural-heading italic">Resonating from your past...</h3>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className="text-[9px] font-black uppercase tracking-[0.2em] text-natural-muted bg-white px-3 py-1 rounded-lg shadow-sm border border-natural-border">
+                    {vaultEcho.category}
+                  </span>
+                  <span className="text-[8px] text-natural-muted font-bold opacity-40">{new Date(vaultEcho.createdAt).toLocaleDateString()}</span>
+                </div>
+              </div>
+              
+              <div className="relative">
+                <Quote size={40} className="absolute -top-6 -left-4 text-natural-sage opacity-10" />
+                <p className="text-xl serif italic text-natural-text leading-relaxed mb-10 max-w-2xl relative z-10 pl-2">
+                  "{vaultEcho.content.replace(/^• /, '')}"
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-4 items-center">
+                <button 
+                  onClick={() => onStartChat(`I'm thinking about this entry from my memory vault: ${vaultEcho.content}`)}
+                  className="px-8 py-3 bg-natural-sage text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:brightness-110 transition-all shadow-lg shadow-natural-sage/10 flex items-center gap-2 group/btn"
+                >
+                  <MessageSquare size={14} className="group-hover/btn:scale-110 transition-transform" /> Re-explore this Insight
+                </button>
+                <button 
+                  onClick={() => {
+                    const memories = memoryService.getMemories().filter(m => !m.isForgotten && m.category !== 'mood' && m.id !== vaultEcho.id);
+                    if (memories.length > 0) {
+                      setVaultEcho(memories[Math.floor(Math.random() * memories.length)]);
+                    }
+                  }}
+                  className="text-[10px] font-black uppercase tracking-widest text-natural-muted hover:text-natural-heading transition-colors"
+                >
+                  <Tooltip content="See a different memory from your vault">
+                    Shuffle Flashback
+                  </Tooltip>
+                </button>
+              </div>
+            </motion.div>
+          )}
         </div>
       </div>
 
@@ -538,17 +607,19 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <button 
-              onClick={(e) => {
-                e.stopPropagation();
-                fetchAlignedNews();
-              }}
-              disabled={isFetchingNews}
-              className="text-[9px] font-black uppercase tracking-widest text-natural-sage hover:text-natural-heading transition-colors flex items-center gap-2 group/btn"
-            >
-              {isFetchingNews ? <Loader2 size={12} className="animate-spin" /> : <RefreshCcw size={12} className="group-hover/btn:rotate-180 transition-transform duration-500" />}
-              {isFetchingNews ? "Scanning..." : "Re-align Signals"}
-            </button>
+            <Tooltip content="Scan the world for new relevant signals">
+              <button 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fetchAlignedNews();
+                }}
+                disabled={isFetchingNews}
+                className="text-[9px] font-black uppercase tracking-widest text-natural-sage hover:text-natural-heading transition-colors flex items-center gap-2 group/btn"
+              >
+                {isFetchingNews ? <Loader2 size={12} className="animate-spin" /> : <RefreshCcw size={12} className="group-hover/btn:rotate-180 transition-transform duration-500" />}
+                {isFetchingNews ? "Scanning..." : "Re-align Signals"}
+              </button>
+            </Tooltip>
             {isNewsVisible ? <ChevronUp size={20} className="text-natural-muted" /> : <ChevronDown size={20} className="text-natural-muted" />}
           </div>
         </div>
@@ -602,7 +673,16 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                               "{item.summary}"
                             </p>
                           </div>
-                          <div className="flex justify-end">
+                          <div className="flex justify-end gap-3">
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onStartChat(`I want to analyze this news story and how it relates to my personal growth: "${item.title}". The summary is: "${item.summary}". Let's explore the resonance.`);
+                              }}
+                              className="inline-flex items-center gap-2 px-6 py-2.5 bg-natural-sage text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:brightness-110 transition-all shadow-md group/analyze"
+                            >
+                              Analyze Relevance <Brain size={12} className="group-hover/analyze:scale-110 transition-transform" />
+                            </button>
                             <a 
                               href={item.url} 
                               target="_blank" 

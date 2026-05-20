@@ -16,6 +16,7 @@ export default function DecisionLab() {
   const [isLoading, setIsLoading] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [archived, setArchived] = useState(false);
+  const [showConfirmVault, setShowConfirmVault] = useState(false);
 
   const addOption = () => setOptions([...options, { id: Math.random().toString(36).substr(2, 9), value: "" }]);
   const removeOption = (id: string) => {
@@ -48,6 +49,7 @@ export default function DecisionLab() {
 
   const saveToVault = async () => {
     if (!analysis || !decision) return;
+    setShowConfirmVault(false);
     setIsArchiving(true);
     try {
       // Create a comprehensive summary memory
@@ -202,7 +204,7 @@ export default function DecisionLab() {
                   </div>
                   
                   <button
-                    onClick={saveToVault}
+                    onClick={() => setShowConfirmVault(true)}
                     disabled={isArchiving || archived}
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
                       archived 
@@ -217,7 +219,7 @@ export default function DecisionLab() {
                     ) : (
                       <Archive size={14} />
                     )}
-                    {archived ? "Logged to Vault" : "Store entry"}
+                    {archived ? "Stored in Memory" : "Save to Memory Vault"}
                   </button>
                 </div>
  
@@ -226,6 +228,50 @@ export default function DecisionLab() {
                      <Markdown remarkPlugins={[remarkGfm]}>{analysis}</Markdown>
                    </div>
                  </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {showConfirmVault && (
+              <motion.div 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-50 bg-white/80 backdrop-blur-md flex items-center justify-center p-6"
+              >
+                <motion.div 
+                   initial={{ scale: 0.9, opacity: 0 }}
+                   animate={{ scale: 1, opacity: 1 }}
+                   exit={{ scale: 0.9, opacity: 0 }}
+                   className="bg-white border border-natural-border shadow-2xl rounded-[2.5rem] p-10 max-w-sm w-full text-center space-y-8"
+                >
+                  <div className="w-20 h-20 bg-natural-sub text-natural-heading rounded-full flex items-center justify-center mx-auto shadow-inner">
+                    <Brain size={40} />
+                  </div>
+                  
+                  <div className="space-y-3">
+                    <h3 className="text-2xl font-bold text-natural-heading">Commit to Memory?</h3>
+                    <p className="text-base text-natural-muted leading-relaxed">
+                      Secure this analysis within your Memory Vault for future resonance and strategic growth?
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    <button
+                      onClick={saveToVault}
+                      className="w-full py-5 bg-natural-heading text-white rounded-full text-sm font-black uppercase tracking-widest transition-all shadow-xl hover:bg-natural-text active:scale-95"
+                    >
+                      Confirm Storage
+                    </button>
+                    <button
+                      onClick={() => setShowConfirmVault(false)}
+                      className="w-full py-5 bg-white border border-natural-border text-natural-muted rounded-full text-sm font-black uppercase tracking-widest hover:bg-natural-bg transition-all active:scale-95"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </motion.div>
               </motion.div>
             )}
           </AnimatePresence>

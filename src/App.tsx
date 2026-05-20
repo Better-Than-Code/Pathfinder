@@ -7,6 +7,7 @@ import {
   Database,
   User
 } from "lucide-react";
+import { TooltipProvider, Tooltip } from "./components/Tooltip";
 import MentorChat from "./components/MentorChat";
 import MemoryVault from "./components/MemoryVault";
 import UserProfile from "./components/UserProfile";
@@ -14,6 +15,7 @@ import Onboarding from "./components/Onboarding";
 import HomeTab from "./components/HomeTab";
 import GrowthTab from "./components/GrowthTab";
 import { mentorService, Attachment } from "./services/mentorService";
+import { memoryService } from "./services/memoryService";
 
 export interface Message {
   role: "user" | "mentor";
@@ -22,6 +24,11 @@ export interface Message {
   isError?: boolean;
   originalPayload?: string;
   isComplete?: boolean;
+  resonanceCount?: number;
+  searchUsed?: {
+    query: string;
+    results: { title: string; url: string; snippet: string }[];
+  };
 }
 
 type Tab = "home" | "chat" | "growth" | "vault" | "profile";
@@ -54,11 +61,19 @@ export default function App() {
     mentorService.saveActiveSession(messages);
   }, [messages]);
 
-  const handleSendMessage = async (input: string, attachments: Attachment[] = [], overrideMessage?: string, mood?: string | null) => {
+  const handleSendMessage = async (input: string, attachments: Attachment[] = [], overrideMessage?: string, mood?: string | null, webSearch?: boolean) => {
     const userMessage = (overrideMessage || input).trim();
     const currentAttachments = [...attachments];
     
-    setMessages(prev => [...prev, { role: "user", content: userMessage, timestamp: Date.now() }]);
+    // Check resonance before sending
+    const resonance = memoryService.getRelevantMemoriesList(userMessage);
+    
+    setMessages(prev => [...prev, { 
+      role: "user", 
+      content: userMessage, 
+      timestamp: Date.now(),
+      resonanceCount: resonance.length 
+    }]);
     setIsLoading(true);
 
     if (abortControllerRef.current) {
@@ -67,20 +82,54 @@ export default function App() {
     abortControllerRef.current = new AbortController();
 
     try {
-      const response = await mentorService.getAdvice(userMessage, currentAttachments, mood || null, abortControllerRef.current.signal, messages);
-      setMessages(prev => [...prev, { role: "mentor", content: response || "The path is unclear. Let us try to rephrase.", timestamp: Date.now() }]);
+      const responseData = await mentorService.getAdvice(
+        userMessage, 
+        currentAttachments, 
+        mood || null, 
+        abortControllerRef.current.signal, 
+        messages,
+        webSearch,
+        true
+      );
+      
+      const responseText = typeof responseData === 'string' ? responseData : responseData.text;
+      const searchUsed = typeof responseData === 'string' ? undefined : responseData.searchUsed;
+
+      setMessages(prev => [...prev, { 
+        role: "mentor", 
+        content: responseText || "The path is unclear. Let us try to rephrase.", 
+        timestamp: Date.now(),
+        resonanceCount: resonance.length, // Assume same resonance used for advice context
+        searchUsed
+      }]);
     } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      console.error("Chat error:", error);
-      
       let errorMessage = error instanceof Error ? error.message : "Our connection is momentarily shadowed. Please try again.";
-      
-      if (error?.status === 429) {
+
+      // Handle AbortError specifically
+      if (error.name === 'AbortError' || error.message?.includes("aborted")) {
+        // If it was a manual abort from App.tsx re-triggering, we return silently
+        if (abortControllerRef.current?.signal.aborted && !error.message?.includes("longer than usual") && !error.reason) {
+          // If we have a signal from the ref and it's aborted, but it's NOT the timeout one
+          // and there's no reason (browser native abort), check if it was us.
+          if (error.message === "signal is aborted without reason" || !error.message) {
+             return;
+          }
+        }
+        
+        // If it was a timeout or has a specific reason, we want to show it
+        if (error.message?.includes("longer than usual") || (error.reason && error.reason.message)) {
+          errorMessage = error.reason?.message || error.message;
+        } else {
+          // Fallback for other aborts that reached here
+          errorMessage = "The mentor is deep in thought and taking longer than usual. Please try again in a moment.";
+        }
+      } else if (error?.status === 429) {
         errorMessage = "Pathfinder's limit for today has been reached. Let the silence guide you until tomorrow.";
       } else if (error?.status === 503) {
         errorMessage = "The mentor is deep in thought and experiencing high demand. Please try again in a moment.";
       }
 
+      console.error("Chat error:", error);
       setMessages(prev => [...prev, { role: "mentor", content: errorMessage, timestamp: Date.now(), isError: true, originalPayload: userMessage }]);
     } finally {
       if (abortControllerRef.current && !abortControllerRef.current.signal.aborted) {
@@ -98,10 +147,11 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-natural-bg font-sans selection:bg-natural-sage/20 text-natural-text pb-32">
-      {showOnboarding && <Onboarding onComplete={() => setShowOnboarding(false)} />}
-      
-      {/* Header */}
+    <TooltipProvider>
+      <div className="min-h-screen flex flex-col bg-natural-bg font-sans selection:bg-natural-sage/20 text-natural-text pb-32">
+        {showOnboarding && <Onboarding onComplete={() => setShowOnboarding(false)} />}
+        
+        {/* Header */}
       <header className="flex items-center justify-between px-8 py-6 bg-transparent sticky top-0 z-40 backdrop-blur-sm">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 bg-natural-sage rounded-full flex items-center justify-center text-white shadow-sm shadow-natural-sage/20">
@@ -127,32 +177,33 @@ export default function App() {
             const isActive = activeTab === item.id;
             
             return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id as Tab)}
-                className={`
-                  relative flex flex-col items-center justify-center transition-all duration-300 group
-                  ${isMain 
-                    ? "w-16 h-16 rounded-full bg-natural-heading text-white -mt-12 shadow-xl shadow-natural-heading/30 hover:scale-105 active:scale-95" 
-                    : "flex-1 px-1 h-12 text-natural-muted hover:text-natural-sage"}
-                  ${isActive && !isMain ? "text-natural-sage font-bold" : ""}
-                `}
-              >
-                <span className={`transition-transform duration-300 ${!isMain && isActive ? "scale-110" : "group-hover:scale-110"}`}>
-                  {item.icon}
-                </span>
-                {!isMain && (
-                  <span className={`text-[8px] uppercase tracking-tighter mt-1 font-bold ${isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"} transition-opacity`}>
-                    {item.label}
+              <Tooltip key={item.id} content={item.label} side="top">
+                <button
+                  onClick={() => setActiveTab(item.id as Tab)}
+                  className={`
+                    relative flex flex-col items-center justify-center transition-all duration-300 group
+                    ${isMain 
+                      ? "w-16 h-16 rounded-full bg-natural-heading text-white -mt-12 shadow-xl shadow-natural-heading/30 hover:scale-105 active:scale-95" 
+                      : "flex-1 px-1 h-12 text-natural-muted hover:text-natural-sage"}
+                    ${isActive && !isMain ? "text-natural-sage font-bold" : ""}
+                  `}
+                >
+                  <span className={`transition-transform duration-300 ${!isMain && isActive ? "scale-110" : "group-hover:scale-110"}`}>
+                    {item.icon}
                   </span>
-                )}
-                {isActive && !isMain && (
-                  <motion.div 
-                    layoutId="activeTab"
-                    className="absolute -bottom-1 w-1 h-1 bg-natural-sage rounded-full"
-                  />
-                )}
-              </button>
+                  {!isMain && (
+                    <span className={`text-[8px] uppercase tracking-tighter mt-1 font-bold ${isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"} transition-opacity`}>
+                      {item.label}
+                    </span>
+                  )}
+                  {isActive && !isMain && (
+                    <motion.div 
+                      layoutId="activeTab"
+                      className="absolute -bottom-1 w-1 h-1 bg-natural-sage rounded-full"
+                    />
+                  )}
+                </button>
+              </Tooltip>
             );
           })}
         </nav>
@@ -160,7 +211,7 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 overflow-x-hidden">
-        <div className="max-w-6xl mx-auto p-8 md:p-12">
+        <div className="max-w-6xl mx-auto p-4 sm:p-8 md:p-12">
           <AnimatePresence mode="wait">
             {activeTab === "home" && (
               <HomeTab 
@@ -203,7 +254,8 @@ export default function App() {
           </AnimatePresence>
         </div>
       </main>
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }
 

@@ -2,7 +2,7 @@ import React from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { motion } from "motion/react";
-import { User, Sparkles, Brain, FileText, RefreshCcw, CheckCircle2 } from "lucide-react";
+import { User, Sparkles, Brain, FileText, RefreshCcw, CheckCircle2, Globe } from "lucide-react";
 import { Message } from "../App";
 import { Attachment } from "../services/mentorService";
 
@@ -18,7 +18,7 @@ interface MessageBubbleProps {
   onMarkComplete: () => void;
 }
 
-export default function MessageBubble({
+const MessageBubble = React.memo(({
   message,
   index,
   parsed,
@@ -28,7 +28,7 @@ export default function MessageBubble({
   formatTime,
   isComplete,
   onMarkComplete,
-}: MessageBubbleProps) {
+}: MessageBubbleProps) => {
   const displayContent = parsed ? parsed.guidance : message.content;
 
   return (
@@ -60,6 +60,12 @@ export default function MessageBubble({
               ? "bg-natural-clay text-white rounded-2xl rounded-tr-[4px]" 
               : "bg-white backdrop-blur-sm text-natural-text rounded-3xl rounded-tl-[4px] border border-natural-border shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)]"}
           `}>
+             {message.role === "mentor" && message.resonanceCount && message.resonanceCount > 0 ? (
+               <div className="absolute top-2 right-4 flex items-center gap-1.5 px-2 py-0.5 bg-natural-sage/10 rounded-full border border-natural-sage/20 opacity-60 hover:opacity-100 transition-opacity cursor-help" title={`${message.resonanceCount} memories resurfaced`}>
+                 <Brain size={10} className="text-natural-sage" />
+                 <span className="text-[8px] font-black text-natural-sage tracking-tighter">{message.resonanceCount}</span>
+               </div>
+             ) : null}
             {isComplete && (
               <motion.div 
                 initial={{ width: 0 }} 
@@ -68,6 +74,38 @@ export default function MessageBubble({
               />
             )}
             
+            {message.searchUsed && (
+              <div className="mb-3.5 p-3 rounded-2xl bg-blue-50/20 border border-blue-200/20 text-natural-text text-[12px] leading-relaxed self-stretch w-full shadow-inner">
+                <div className="flex items-center gap-2 font-black text-[9px] uppercase tracking-wider text-blue-600 mb-2.5">
+                  <Globe size={13} className="text-blue-500 animate-pulse flex-shrink-0" />
+                  <span>Searched Web for: <strong className="font-bold text-blue-700 italic">"{message.searchUsed.query}"</strong></span>
+                </div>
+                {message.searchUsed.results && message.searchUsed.results.length > 0 ? (
+                  <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
+                    {message.searchUsed.results.map((res: any, i: number) => (
+                      <a
+                        key={i}
+                        href={res.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block p-1.5 rounded-lg hover:bg-black/5 border border-transparent hover:border-natural-border/20 transition-all text-[11px] leading-normal"
+                      >
+                        <div className="font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1.5 truncate">
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 flex-shrink-0" />
+                          {res.title}
+                        </div>
+                        <div className="text-natural-muted font-normal mt-0.5 line-clamp-2 pl-3">
+                          {res.snippet}
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-natural-muted pl-4">No direct references found, relying on established insights.</div>
+                )}
+              </div>
+            )}
+
             <div className={`${message.role === "mentor" ? "markdown-body" : "whitespace-pre-wrap"} ${isComplete ? "opacity-60" : ""}`}>
               {message.role === "mentor" ? (
                 <Markdown remarkPlugins={[remarkGfm]}>{displayContent}</Markdown>
@@ -143,4 +181,6 @@ export default function MessageBubble({
       </div>
     </motion.div>
   );
-}
+});
+
+export default MessageBubble;

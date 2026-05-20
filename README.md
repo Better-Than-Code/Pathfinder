@@ -1,5 +1,8 @@
 # Pathfinder MVP: Internal Documentation
 
+## Documentation
+- [User Manual](./USER_MANUAL.md): Comprehensive guide for end-users on how to use Pathfinder AI Mentor.
+
 ## Architecture Overview
 Pathfinder is a local-first emotional intelligence and strategic coaching application. It utilizes a **Reflective-Responsive** architecture where user data is stored locally in the "Memory Vault" and used to enrich real-time AI interactions.
 

@@ -25,4 +25,11 @@
 ### Sprint 3: Documentation & Hardening [COMPLETED]
 - [x] Full system audit (QA for edge cases).
 - [x] Documentation and cleanup of technical debt.
-- [x] Performance optimization.
+- [x] Performance optimization (Memoization, stable callbacks).
+
+### Post-Sprint Refinements [COMPLETED]
+- [x] Enhanced Chat Input: Replaced text input with auto-expanding textarea for better visibility.
+- [x] Performance: Resolved typing lag in Mentor Chat.
+- [x] Persona Tuning: Removed suggested responses to prioritize raw human engagement.
+- [x] Summarization: Distilled Vault Insights to keep only pertinent, high-signal information.
+- [x] Naming: Standardized "Vaulting" terminology across the app.

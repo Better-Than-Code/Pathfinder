@@ -16,17 +16,42 @@ export const mentorService = {
    */
   async getOpeningMessage() {
     const context = memoryService.getFormattedContext();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout for greeting
+
     try {
       const response = await fetch("/api/opening", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ context })
+        body: JSON.stringify({ context }),
+        signal: controller.signal
       });
-      if (!response.ok) throw new Error("Failed to fetch opening");
+
+      clearTimeout(timeoutId);
+
+      const contentType = response.headers.get("content-type");
+      const isJson = contentType && contentType.includes("application/json");
+
+      if (!response.ok) {
+        let errorData: { error?: string } = {};
+        if (isJson) {
+          try {
+            errorData = await response.json();
+          } catch (e) {
+            console.warn("Failed to parse JSON error in opening", e);
+          }
+        }
+        throw new Error(errorData.error || `Failed to fetch opening (${response.status})`);
+      }
+
+      if (!isJson) {
+        throw new Error("Invalid response format from server for opening.");
+      }
+
       const data = await response.json();
       return data.text;
     } catch (error) {
-      console.error("Failed to get opening message:", error);
+      console.warn("Pathfinder greeting connection issue:", error);
       return "Shared silence is sometimes the best beginning. Welcome back. How does your path look today?";
     }
   },
@@ -34,7 +59,15 @@ export const mentorService = {
   /**
    * Core interaction engine. Merges user prompt with context and intent.
    */
-  async getAdvice(prompt: string, attachments: Attachment[] = [], mood: string | null = null, signal?: AbortSignal, history?: any[]) {
+  async getAdvice(
+    prompt: string, 
+    attachments: Attachment[] = [], 
+    mood: string | null = null, 
+    signal?: AbortSignal, 
+    history?: any[],
+    webSearch?: boolean,
+    returnFullResponse = false
+  ) {
     // 1. Intelligent Context Retrieval: Only pull what's relevant to the current conversation
     let context = memoryService.getRelevantContext(prompt);
     
@@ -116,9 +149,13 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
     const enrichedPrompt = intentHint ? `${intentHint}\n\n${prompt}` : prompt;
     
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+    const timeoutId = setTimeout(() => {
+      controller.abort(new Error("The mentor is taking longer than usual to respond. Please try again."));
+    }, 150000); // 150s timeout for complex search/reasoning
 
     try {
+      const combinedSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+      
       const response = await fetch("/api/mentor", {
         method: "POST",
         headers: {
@@ -127,21 +164,36 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
         body: JSON.stringify({
           prompt: enrichedPrompt,
           attachments,
-          context
+          context,
+          searchWeb: !!webSearch
         }),
-        signal: signal || controller.signal
+        signal: combinedSignal
       });
 
       clearTimeout(timeoutId);
 
+      // Robust check for JSON content type to avoid "Unexpected token <" errors
+      const contentType = response.headers.get("content-type");
+      const isJson = contentType && contentType.includes("application/json");
+
       if (!response.ok) {
         const status = response.status;
         let errorData: { error?: string } = {};
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          console.error("Failed to parse error response:", e);
+        
+        if (isJson) {
+          try {
+            errorData = await response.json();
+          } catch (e) {
+            console.error("Failed to parse JSON error response:", e);
+          }
+        } else {
+          const text = await response.text();
+          console.error(`Received non-JSON error response (${status}):`, text.substring(0, 200));
+          if (text && text.length < 500) {
+            errorData.error = text;
+          }
         }
+
         let message = errorData.error || "The path is momentarily obscured.";
 
         switch (status) {
@@ -158,6 +210,7 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
             message = "The mentor service seems to be offline or moved.";
             break;
           case 429:
+            // Prefer the error message from the response if it exists (e.g. "Rate exceeded")
             message = errorData.error || "Pathfinder's limit for today has been reached. Let the silence guide you until tomorrow.";
             break;
           case 500:
@@ -179,6 +232,10 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
         throw errorObjMenu;
       }
 
+      if (!isJson) {
+        throw new Error("The mentor's response was garbled (Non-JSON response). This usually happens if the server is restarting or experiencing an error.");
+      }
+
       const data = await response.json();
       const text = data.text;
 
@@ -187,6 +244,9 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
         this.detectSocialMentions(prompt);
       }
 
+      if (returnFullResponse) {
+        return { text, searchUsed: data.searchUsed };
+      }
       return text;
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
@@ -197,26 +257,201 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
     }
   },
 
-  async summarizeAndStoreSession(history: { role: string, content: string, timestamp: number }[]) {
-    if (history.length < 2) return;
+  async summarizeAndStoreSession(
+    history: { role: string, content: string, timestamp: number }[],
+    onProgress?: (status: string, percent: number) => void
+  ) {
+    if (history.length < 2) return null;
 
-    const conversationStr = history.map(h => `${h.role.toUpperCase()}: ${h.content.substring(0, 500)}${h.content.length > 500 ? '...' : ''}`).join("\n");
-    const prompt = `Analyze this chat session and generate a comprehensive summary for the Memory Vault.
+    onProgress?.("Distilling conversation and capturing core insights...", 15);
+    const conversationStr = history.map(h => `${h.role.toUpperCase()}: ${h.content.substring(0, 400)}${h.content.length > 400 ? '...' : ''}`).join("\n");
+    const prompt = `Distill this conversation into its absolute essence for the Memory Vault. 
+    Focus only on high-signal information:
+    - Core insights or realizations.
+    - Specific decisions or commitments.
+    - Immediate action steps.
     
-    Include:
-    1. KEY INSIGHTS: What core perspective shifts or discoveries were made?
-    2. KEY DECISIONS: What specific choices or commitments were made?
-    3. ACTION ITEMS: What actionable steps or experiments were identified?
-    
-    Deliver this as a structured, insightful summary that will be useful for future self-reflection.
+    Keep it extremely concise (max 150 words total). Avoid filler. Use bullet points.
 
     CONVERSATION:
     ${conversationStr}
     `;
 
+    onProgress?.("Formulating session synthesis with AI...", 30);
     const summary = await this.getAdvice(prompt);
-    if (summary) {
-      memoryService.saveMemory(summary, "session");
+    
+    // Compute a unique session identifier from the first message timestamp to prevent repeating summaries
+    const sessionId = history.length > 0 ? `session_${history[0].timestamp}` : undefined;
+
+    try {
+      onProgress?.("Extracting structured connections (goals, habits, milestones)...", 65);
+      const cleanHistory = history.map(h => ({ role: h.role, content: h.content }));
+      const existingMemories = memoryService.getFormattedContext();
+      
+      const response = await fetch("/api/parse-memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ history: cleanHistory, existingMemories })
+      });
+
+      if (response.ok) {
+        onProgress?.("Consolidating timeline and checking duplication logic...", 85);
+        const parsed = await response.json();
+        
+        // Save goals
+        if (parsed.goals && Array.isArray(parsed.goals)) {
+          parsed.goals = parsed.goals.map((goal: string) => {
+            const isDup = memoryService.checkIsDuplicate(goal, "goal");
+            return { text: goal, isNew: !isDup };
+          });
+        }
+
+        // Save people
+        if (parsed.people && Array.isArray(parsed.people)) {
+          parsed.people = parsed.people.map((p: { name: string, description: string }) => {
+            const formatted = `${p.name}: ${p.description}`;
+            const isDup = memoryService.checkIsDuplicate(formatted, "personal");
+            return { ...p, isNew: !isDup };
+          });
+        }
+
+        // Save events
+        if (parsed.events && Array.isArray(parsed.events)) {
+          parsed.events = parsed.events.map((eve: { title: string, dateOrTime?: string, description: string }) => {
+            const dateStr = eve.dateOrTime ? ` (${eve.dateOrTime})` : "";
+            const formatted = `${eve.title}${dateStr}: ${eve.description}`;
+            const isDup = memoryService.checkIsDuplicate(formatted, "personal");
+            return { ...eve, isNew: !isDup };
+          });
+        }
+
+        // Save habits
+        if (parsed.habits && Array.isArray(parsed.habits)) {
+          parsed.habits = parsed.habits.map((habit: string) => {
+            const isDup = memoryService.checkIsDuplicate(habit, "personal");
+            return { text: habit, isNew: !isDup };
+          });
+        }
+
+        // Save media (books/movies)
+        if (parsed.media && Array.isArray(parsed.media)) {
+          parsed.media = parsed.media.map((med: { title: string, authorOrCreator?: string, type?: string, insight?: string }) => {
+            const contentToSave = JSON.stringify({
+              title: med.title,
+              author: med.authorOrCreator || "Unknown",
+              insight: med.insight || `Discovered from mentor session`,
+              link: ""
+            });
+            const isDup = memoryService.checkIsDuplicate(contentToSave, "book");
+            return { ...med, isNew: !isDup };
+          });
+        }
+
+        // Save backstory / backstory historical transition details
+        if (parsed.backstory && Array.isArray(parsed.backstory)) {
+          parsed.backstory = parsed.backstory.map((item: { detail: string, categoryType: string }) => {
+            const targetCategory = memoryService.isValidCategory(item.categoryType) ? item.categoryType : "personal";
+            const isDup = memoryService.checkIsDuplicate(item.detail, targetCategory);
+            return { ...item, isNew: !isDup };
+          });
+        }
+
+        parsed.summary = summary;
+        parsed.sessionId = sessionId;
+
+        onProgress?.("Analysis complete! Ready for review.", 100);
+        return parsed;
+      }
+    } catch (e) {
+      console.error("Structured memory parsing failed:", e);
+    }
+
+    onProgress?.("Finalizing process...", 100);
+    return null;
+  },
+
+  commitExtractedMemories(parsed: any) {
+    if (!parsed) return;
+
+    if (parsed.summary) {
+      memoryService.saveMemory(parsed.summary, "session", ["summary"], parsed.sessionId);
+    }
+
+    if (parsed.goals && Array.isArray(parsed.goals)) {
+      parsed.goals.forEach((g: any) => {
+        if (g.isNew) {
+          memoryService.saveMemory(g.text, "goal");
+        }
+      });
+    }
+
+    if (parsed.people && Array.isArray(parsed.people)) {
+      parsed.people.forEach((p: any) => {
+        if (p.isNew) {
+          const formatted = `${p.name}: ${p.description}`;
+          memoryService.saveMemory(formatted, "personal", ["people", "relationship"], "Social Landscape");
+        }
+        try {
+          const peopleList = socialService.getPeople() || [];
+          const exists = peopleList.some(person => person.name.toLowerCase() === p.name.toLowerCase());
+          if (!exists) {
+            socialService.addPerson({
+              name: p.name,
+              tag: "acquaintance",
+              yearsKnown: 0,
+              frequency: 1,
+              importance: 2,
+              context: p.description,
+              roleInLife: p.description
+            });
+          } else {
+            socialService.incrementMention(p.name, p.description);
+          }
+        } catch (socErr) {
+          console.error("Social sync failed during extraction:", socErr);
+        }
+      });
+    }
+
+    if (parsed.events && Array.isArray(parsed.events)) {
+      parsed.events.forEach((eve: any) => {
+        if (eve.isNew) {
+          const dateStr = eve.dateOrTime ? ` (${eve.dateOrTime})` : "";
+          const formatted = `${eve.title}${dateStr}: ${eve.description}`;
+          memoryService.saveMemory(formatted, "personal", ["event"], "Upcoming Events");
+        }
+      });
+    }
+
+    if (parsed.habits && Array.isArray(parsed.habits)) {
+      parsed.habits.forEach((habit: any) => {
+        if (habit.isNew) {
+          memoryService.saveMemory(habit.text, "personal", ["habit"], "Habits");
+        }
+      });
+    }
+
+    if (parsed.media && Array.isArray(parsed.media)) {
+      parsed.media.forEach((med: any) => {
+        if (med.isNew) {
+          const contentToSave = JSON.stringify({
+            title: med.title,
+            author: med.authorOrCreator || "Unknown",
+            insight: med.insight || `Discovered from mentor session`,
+            link: ""
+          });
+          memoryService.saveMemory(contentToSave, "book", med.type ? [med.type] : []);
+        }
+      });
+    }
+
+    if (parsed.backstory && Array.isArray(parsed.backstory)) {
+      parsed.backstory.forEach((item: any) => {
+        if (item.isNew) {
+          const targetCategory = memoryService.isValidCategory(item.categoryType) ? item.categoryType : "personal";
+          memoryService.saveMemory(item.detail, targetCategory, ["backstory", "history"]);
+        }
+      });
     }
   },
 
