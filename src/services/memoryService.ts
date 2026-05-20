@@ -303,16 +303,24 @@ export const memoryService = {
   /**
    * Evaluates if a memory entry already exists/matches within the stored archives.
    */
-  checkIsDuplicate(content: string, category: Memory["category"]): boolean {
+  checkIsDuplicate(content: string, category: Memory["category"], subCategory?: string): boolean {
     if (!this.isValidCategory(category)) return false;
     const memories = this.getMemories();
-    const shouldGroup = !["book", "site", "mood", "session"].includes(category);
+    const shouldGroup = !["book", "site", "mood", "session", "personal"].includes(category);
 
     if (!shouldGroup) {
-      const duplicate = memories.find(m => m.category === category && m.isForgotten !== true && isDuplicateString(m.content, content));
+      const duplicate = memories.find(m => 
+        m.category === category && 
+        m.isForgotten !== true && 
+        (subCategory ? m.subCategory === subCategory : !m.subCategory) &&
+        isDuplicateString(m.content, content)
+      );
       return !!duplicate;
     } else {
-      const existingList = memories.find(m => m.category === category);
+      const existingList = memories.find(m => 
+        m.category === category && 
+        (subCategory ? m.subCategory === subCategory : !m.subCategory)
+      );
       if (existingList) {
         const existingBullets = existingList.content
           .split("\n")
@@ -335,8 +343,8 @@ export const memoryService = {
     }
     const memories = this.getMemories();
     
-    // Evaluate if this specific category groups documents, or keeps separate entries (Books, Sites, Moods, Sessions)
-    const shouldGroup = !["book", "site", "mood", "session"].includes(category);
+    // Evaluate if this specific category groups documents, or keeps separate entries (Books, Sites, Moods, Sessions, Personal)
+    const shouldGroup = !["book", "site", "mood", "session", "personal"].includes(category);
 
     if (!shouldGroup) {
       // If we are saving a session and the specific session ID is provided via subCategory
@@ -352,8 +360,12 @@ export const memoryService = {
         }
       }
 
-      // Check for identical separate memory
-      const duplicate = memories.find(m => m.category === category && isDuplicateString(m.content, content));
+      // Check for identical separate memory of the exact same category and subCategory combination
+      const duplicate = memories.find(m => 
+        m.category === category && 
+        (subCategory ? m.subCategory === subCategory : !m.subCategory) &&
+        isDuplicateString(m.content, content)
+      );
       if (duplicate) {
         // Merge them and write back!
         const mergedContent = mergeTwoDetails(duplicate.content, content);
@@ -367,7 +379,10 @@ export const memoryService = {
         return { ...duplicate, content: mergedContent, tags: updatedTags };
       }
     } else {
-      const existingList = memories.find(m => m.category === category);
+      const existingList = memories.find(m => 
+        m.category === category && 
+        (subCategory ? m.subCategory === subCategory : !m.subCategory)
+      );
       if (existingList) {
         // Split existing aggregate list by bullet-point entries
         const existingBullets = existingList.content

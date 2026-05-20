@@ -1,11 +1,55 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Plus, Trash2, Book, Shield, FileText, Upload, Sparkles, Search, Filter, Ghost, Eye, Link as LinkIcon, AlertCircle, Loader2, Edit2, Save, X, Bookmark, ChevronDown, ChevronUp, Quote, History, Heart, MessageSquare, Tag as TagIcon, Brain } from "lucide-react";
+import { Plus, Trash2, Book, Shield, FileText, Upload, Sparkles, Search, Filter, Ghost, Eye, Link as LinkIcon, AlertCircle, Loader2, Edit2, Save, X, Bookmark, ChevronDown, ChevronUp, Quote, History, Heart, MessageSquare, Tag as TagIcon, Brain, Activity, Flame, Ban, Coffee, TrendingUp } from "lucide-react";
 import { Tooltip } from "./Tooltip";
 import { memoryService, Memory } from "../services/memoryService";
 import { mentorService } from "../services/mentorService";
 import Fuse from "fuse.js";
 import { getMoodById } from "../constants";
+
+export function parseHabitText(content: string) {
+  const lowercase = content.toLowerCase();
+  let action: "practicing" | "building" | "breaking" | "stopped" | "neutral" = "neutral";
+  let text = content;
+  let frequency = "Daily";
+
+  const freqMatch = content.match(/\(frequency:\s*([^)]+)\)/i) || content.match(/\(freq:\s*([^)]+)\)/i);
+  if (freqMatch) {
+    frequency = freqMatch[1].trim();
+    text = text.replace(/\s*\([^)]+\)/, "").trim();
+  }
+
+  if (lowercase.startsWith("trying to break:") || lowercase.startsWith("breaking:")) {
+    action = "breaking";
+    text = content.substring(content.indexOf(":") + 1).trim();
+  } else if (lowercase.startsWith("trying to build:") || lowercase.startsWith("building:")) {
+    action = "building";
+    text = content.substring(content.indexOf(":") + 1).trim();
+  } else if (lowercase.startsWith("stopped:") || lowercase.startsWith("broken:") || lowercase.startsWith("quit:")) {
+    action = "stopped";
+    text = content.substring(content.indexOf(":") + 1).trim();
+  } else if (lowercase.startsWith("practicing:") || lowercase.startsWith("doing:") || lowercase.startsWith("habit:")) {
+    action = "practicing";
+    text = content.substring(content.indexOf(":") + 1).trim();
+  } else {
+    // keyword matching
+    if (lowercase.includes("quit") || lowercase.includes("stopped") || lowercase.includes("broke") || lowercase.includes("quit ")) {
+      action = "stopped";
+    } else if (lowercase.includes("building") || lowercase.includes("start")) {
+      action = "building";
+    } else if (lowercase.includes("break") || lowercase.includes("stop")) {
+      action = "breaking";
+    } else {
+      action = "practicing";
+    }
+  }
+
+  if (text.includes(" (Frequency:")) {
+    text = text.split(" (Frequency:")[0].trim();
+  }
+
+  return { action, text, frequency };
+}
 
 export default function MemoryVault() {
   const [memories, setMemories] = useState<Memory[]>([]);
@@ -1090,6 +1134,63 @@ export default function MemoryVault() {
                                   } catch (e) {
                                     return <div className="text-sm italic text-natural-text pl-2">{memo.content}</div>;
                                   }
+                                })()
+                              ) : (memo.subCategory === "Habits" || memo.tags?.includes("habit")) ? (
+                                (() => {
+                                  const { action, text, frequency } = parseHabitText(memo.content);
+                                  
+                                  let styles = {
+                                    bg: "bg-emerald-500/[0.02] border-emerald-500/10 text-emerald-700",
+                                    badge: "bg-emerald-500/10 text-emerald-700",
+                                    icon: <Coffee size={14} className="text-emerald-500 shrink-0" />,
+                                    label: "Ongoing Routine"
+                                  };
+                                  
+                                  if (action === "building") {
+                                    styles = {
+                                      bg: "bg-amber-500/[0.02] border-amber-500/10 text-amber-700",
+                                      badge: "bg-amber-500/10 text-amber-700",
+                                      icon: <Flame size={14} className="text-amber-500 shrink-0" />,
+                                      label: "Trying to Build"
+                                    };
+                                  } else if (action === "breaking") {
+                                    styles = {
+                                      bg: "bg-rose-500/[0.02] border-rose-500/10 text-rose-700",
+                                      badge: "bg-rose-500/10 text-rose-700",
+                                      icon: <TrendingUp size={14} className="text-rose-500 shrink-0" />,
+                                      label: "Trying to Break"
+                                    };
+                                  } else if (action === "stopped") {
+                                    styles = {
+                                      bg: "bg-slate-400/[0.015] border-slate-400/10 text-slate-600",
+                                      badge: "bg-slate-100 text-slate-600",
+                                      icon: <Ban size={14} className="text-slate-400 shrink-0" />,
+                                      label: "Stopped / Quit"
+                                    };
+                                  }
+
+                                  return (
+                                    <div className={`p-4 rounded-xl border flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 ${styles.bg}`}>
+                                      <div className="flex gap-2.5 items-center">
+                                        {styles.icon}
+                                        <div className="space-y-0.5">
+                                          <span className={`text-xs font-bold text-natural-text block ${action === 'stopped' ? 'line-through text-natural-muted' : ''}`}>
+                                            {text}
+                                          </span>
+                                          <div className="flex gap-2 items-center">
+                                            <span className={`text-[8px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded ${styles.badge}`}>
+                                              {styles.label}
+                                            </span>
+                                            {frequency && (
+                                              <span className="text-[8px] uppercase tracking-wider font-semibold px-1.5 py-0.5 bg-natural-sub text-natural-muted rounded">
+                                                {frequency}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
                                 })()
                               ) : (
                                 <div className={`whitespace-pre-wrap text-sm leading-relaxed pl-2 ${memo.isForgotten ? "text-natural-muted italic line-through decoration-natural-muted/30" : "text-natural-text"}`}>

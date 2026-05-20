@@ -683,7 +683,7 @@ Extract items into these 6 categories if present:
 1. goals (aspirations, ambitions, or dreams the user wants to achieve)
 2. people (new people, friends, family members, or colleagues mentioned in user's life - we need their name and a brief description of who they are/their role)
 3. events (notable upcoming events, milestones, or happenings mentioned - title, dateOrTime if known, and description of significance)
-4. habits (habits mentioned that the user is practicing, trying to build, or trying to break)
+4. habits (habits mentioned that the user is practicing, trying to build, or trying to break. For each habit, ALWAYS prefix it with one of these exact statuses so the UI can parse it: 'practicing: <habit_name>' [for ongoing routines/practices], 'trying to build: <habit_name>' [for new habits they are starting], 'trying to break: <habit_name>' [for bad habits/vices they want to break/avoid], or 'stopped: <habit_name>' [for habits they successfully stopped, quit, or broke]. Example: 'practicing: Morning coffee', 'trying to break: Checking phone in bed')
 5. media (books, articles, podcasts, movies, or other media mentioned being read/watched/recommended. Support fields: title, authorOrCreator, type (e.g., 'book' or 'movie'), insight)
 6. backstory (key historical chapters, upbringing details, past environment/hometown, major past hardships, past incarceration, career shifts, and significant lived experiences that shape who they are today. Each background detail must include a 'detail' string and a 'categoryType' specifying whether it fits 'personal' [for general backstory/history], 'constraint' [for major past/present life struggles, barriers or legal/personal restrictions], or 'value' [if it is a past lesson shaping their core values])
 

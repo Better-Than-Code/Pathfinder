@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   X,
   Send,
+  Check,
+  CheckCircle2,
   Quote,
   Brain,
   MessageSquare,
@@ -47,6 +49,7 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
   const [focusItems, setFocusItems] = useState<FocusItem[]>([]);
   const [activeFocusId, setActiveFocusId] = useState<string | null>(null);
   const [isReflectionSubmitted, setIsReflectionSubmitted] = useState(false);
+  const [isOpenReflectionSubmitted, setIsOpenReflectionSubmitted] = useState(false);
   
   const [news, setNews] = useState<NewsItem[]>(() => {
     const saved = localStorage.getItem("pathfinder_news_v3");
@@ -143,6 +146,10 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
     if (!reflectionInput.trim()) return;
     onStartChat(`I was reflecting on this: ${reflectionInput}`);
     setReflectionInput("");
+    setIsOpenReflectionSubmitted(true);
+    setTimeout(() => {
+      setIsOpenReflectionSubmitted(false);
+    }, 4000);
   };
 
   const handleMeditationSend = () => {
@@ -154,6 +161,10 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
     onStartChat(`MEDITATION_FLOW|||${reflection}|||${meditationInput}`);
     setMeditationInput("");
     setIsMeditating(false);
+    setIsReflectionSubmitted(true);
+    setTimeout(() => {
+      setIsReflectionSubmitted(false);
+    }, 4000);
   };
 
   const handleSetFocus = (recurrence: "daily" | "weekly") => {
@@ -236,8 +247,23 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Daily Insight Section */}
         <div className="lg:col-span-4 space-y-6">
-          <section className={`bg-natural-sage p-8 rounded-[32px] text-white shadow-lg transition-all duration-500 overflow-hidden ${activeFocusId ? "ring-4 ring-white/30" : "shadow-natural-sage/10"}`}>
-            <h2 className="text-[10px] font-bold uppercase tracking-widest mb-4 opacity-80">Daily Insight</h2>
+          <section className={`bg-natural-sage p-8 rounded-[32px] text-white transition-all duration-500 overflow-hidden ${
+            activeFocusId 
+              ? "shadow-xl shadow-natural-sage/20 ring-1 ring-white/40 border border-white/20" 
+              : "shadow-lg shadow-natural-sage/10 border border-transparent"
+          }`}>
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-[10px] font-bold uppercase tracking-widest opacity-80">Daily Insight</h2>
+              {activeFocusId && (
+                <motion.span 
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-white text-[9px] font-bold uppercase tracking-wider border border-white/10"
+                >
+                  <Compass size={10} className="animate-spin-slow" /> Core Focus
+                </motion.span>
+              )}
+            </div>
             <p className="text-xl font-serif italic mb-8 leading-relaxed">
               "{reflection || "Clarity is the reward of patience."}"
             </p>
@@ -246,12 +272,13 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
               {isReflectionSubmitted ? (
                 <motion.div
                   key="saved-confirmation"
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  className="bg-white/10 border border-white/20 rounded-2xl p-4 text-center"
+                  initial={{ opacity: 0, scale: 0.95, y: 5 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -5 }}
+                  className="bg-white/15 border border-white/25 rounded-2xl p-4 flex items-center justify-center gap-2"
                 >
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em]">Insight Anchored in Vault</p>
+                  <CheckCircle2 size={14} className="text-emerald-300 shrink-0" />
+                  <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white">Insight Anchored in Vault</p>
                 </motion.div>
               ) : !isMeditating ? (
                 <div className="flex flex-wrap gap-2 items-center">
@@ -459,9 +486,16 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                   <motion.div 
                     layout
                     key={item.id} 
-                    className={`p-5 rounded-3xl border transition-all ${item.isActive ? "bg-white border-natural-border shadow-sm" : "bg-natural-sub/30 border-transparent opacity-50"}`}
+                    className={`p-5 rounded-[24px] border transition-all duration-300 relative overflow-hidden ${
+                      item.isActive 
+                        ? "bg-white border-natural-border shadow-sm ring-1 ring-natural-sage/5" 
+                        : "bg-natural-sub/35 border-transparent hover:border-natural-border/20"
+                    }`}
                   >
-                    <div className="flex justify-between items-start gap-3 mb-3">
+                    {item.isActive && (
+                      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-natural-sage" />
+                    )}
+                    <div className="flex justify-between items-start gap-3 mb-3 pl-1">
                       <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-tighter ${item.recurrence === 'daily' ? 'bg-natural-sage/10 text-natural-sage' : 'bg-natural-clay/10 text-natural-clay'}`}>
                         {item.recurrence}
                       </span>
@@ -484,7 +518,7 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                         </Tooltip>
                       </div>
                     </div>
-                    <p className="text-xs italic serif leading-relaxed text-natural-heading">"{item.content}"</p>
+                    <p className={`text-xs italic serif leading-relaxed pl-1 ${item.isActive ? "text-natural-heading font-medium" : "text-natural-muted font-normal"}`}>"{item.content}"</p>
                   </motion.div>
                 ))
               )}
@@ -498,7 +532,21 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
             <div className="flex justify-between items-start mb-8 text-natural-muted">
               <div>
                 <h2 className="text-[10px] uppercase tracking-widest font-bold mb-2">Open Reflection</h2>
-                <h3 className="text-3xl serif text-natural-heading">What's on your mind?</h3>
+                <div className="flex items-center gap-3">
+                  <h3 className="text-3xl serif text-natural-heading">What's on your mind?</h3>
+                  <AnimatePresence>
+                    {isOpenReflectionSubmitted && (
+                      <motion.span
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -10 }}
+                        className="inline-flex items-center gap-1 text-[9px] text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200/50 dark:border-emerald-800/30 px-3 py-1 rounded-full shrink-0"
+                      >
+                        <Check size={10} className="stroke-[3px]" /> Shared
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
               <div className="flex gap-2">
                 <span className="bg-natural-sub p-3 rounded-2xl text-natural-muted">
@@ -519,11 +567,16 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
                 rows={1}
               />
               <button 
+                type="button"
                 onClick={handleReflectionSend}
-                disabled={!reflectionInput.trim()}
-                className="w-14 h-14 shrink-0 bg-natural-heading text-white rounded-3xl flex items-center justify-center shadow-lg shadow-natural-heading/10 hover:bg-natural-text transition-colors disabled:opacity-30 disabled:shadow-none"
+                disabled={!reflectionInput.trim() && !isOpenReflectionSubmitted}
+                className={`w-14 h-14 shrink-0 rounded-3xl flex items-center justify-center transition-all duration-300 ${
+                  isOpenReflectionSubmitted 
+                    ? "bg-emerald-600 text-white shadow-emerald-600/20 shadow-md" 
+                    : "bg-natural-heading text-white shadow-lg shadow-natural-heading/10 hover:bg-natural-text disabled:opacity-30 disabled:shadow-none"
+                }`}
               >
-                <Send size={20} />
+                {isOpenReflectionSubmitted ? <Check size={20} className="animate-pulse" /> : <Send size={20} />}
               </button>
             </div>
           </div>
