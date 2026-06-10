@@ -72,52 +72,60 @@ async function generateContentWithFallback(params: any): Promise<any> {
     throw new Error("Gemini API key not configured on server");
   }
 
-  const primaryModel = params.model || "gemini-flash-latest";
+  const primaryModel = params.model || "gemini-3.5-flash";
   
-  // Flash model rotation to mitigate quota exhaustion. 
+  // Flash model rotation to mitigate quota exhaustion and transient 503 unavailable errors.
   // We include older stable aliases that might have separate quota buckets in some environments.
   const flashModels = [
-    "gemini-flash-latest", 
-    "gemini-3.1-flash-lite", 
     "gemini-3.5-flash",
+    "gemini-3.1-flash-lite", 
+    "gemini-flash-latest", 
     "gemini-1.5-flash-8b"
   ];
   
-  // If the request specifically asked for something else, put it first
-  const modelsToTry = flashModels.includes(primaryModel) 
-    ? flashModels.filter((m, i, self) => self.indexOf(m) === i) // unique flash models
-    : [primaryModel, ...flashModels];
+  // Ensure the primary model goes first
+  const modelsToTry = [
+    primaryModel,
+    ...flashModels.filter(m => m !== primaryModel)
+  ];
 
   let lastError = null;
   for (const modelName of modelsToTry) {
-    // Inner loop for immediate retries on transient errors (like 503)
+    // Immediate retries on transient errors for each model
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        console.log(`[Gemini] Attempting generation with model ${modelName} (Attempt ${attempt + 1})...`);
         return await gemini.models.generateContent({ ...params, model: modelName });
       } catch (error: any) {
         lastError = error;
-        const { status } = parseGeminiError(error);
+        const { status, message } = parseGeminiError(error);
+        console.warn(`[Gemini] Model ${modelName} attempt ${attempt + 1} failed with status ${status}: ${message}`);
         
-        // If it's a 503 (Overloaded), wait a tiny bit and retry the SAME model once
-        if (status === 503 && attempt === 0) {
-          console.warn(`[Gemini] ${modelName} overloaded (503). Retrying once...`);
-          await new Promise(resolve => setTimeout(resolve, 1000));
+        // If it's a transient server error (503 Service Unavailable, 502 Bad Gateway, 504 Gateway Timeout),
+        // wait a tiny bit and retry the SAME model once
+        if ((status === 503 || status === 502 || status === 504) && attempt === 0) {
+          const waitTime = 1200;
+          console.warn(`[Gemini] Transient error ${status} on ${modelName}. Retrying same model in ${waitTime}ms...`);
+          await new Promise(resolve => setTimeout(resolve, waitTime));
           continue;
         }
 
-        // If it is a rate limit or quota exhaustion (429), try the NEXT model in the list
-        if (status === 429 && modelName !== modelsToTry[modelsToTry.length - 1]) {
-          console.warn(`[Gemini] Model ${modelName} quota reached (429). Retrying with next fallback...`);
-          break; // Break inner loop to move to next model in outer loop
+        // If it's an authorization/client error (like 400, 401, 403), falling back won't help, so throw immediately
+        if (status === 400 || status === 401 || status === 403) {
+          throw error;
         }
-        
-        // If we've exhausted all attempts/models or it's a non-retryable error (400, etc.)
-        throw error;
+
+        // If it is a rate limit/quota exhaustion (429) OR transient server error (503, 502, 504) that persisted,
+        // log and break the inner loop to try the next model.
+        if (modelName !== modelsToTry[modelsToTry.length - 1]) {
+          console.warn(`[Gemini] Breaking attempt loop for ${modelName} (status ${status}). Trying next fallback model...`);
+          break; // Break inner loop to try next model in loop
+        }
       }
     }
   }
   
-  throw lastError;
+  throw lastError || new Error("All Gemini fallback models exhausted without success.");
 }
 
 function shouldTriggerSearchAuto(prompt: string): boolean {
@@ -471,6 +479,11 @@ Use this fresh web information directly in your answer. Integrate these details 
           Your wisdom MUST be cumulative. You have studied the user's history, values, and social landscape.
           - Do not "report" back their history. Instead, use it as a lens. (e.g., instead of "I see your child is important," try "The way you're approaching this reminds me of the legacy you mentioned wanting to build for your children.")
           - Social Relevance: Only mention specific people from their social landscape when they are relevant to the tension of the conversation or the user's current growth phase.
+
+          KNOWLEDGE AWARENESS & CURIOSITY:
+          - When discussing people in the user's life, be acutely aware of what you know and what you don't based on the [SOCIAL_LANDSCAPE_RELEVANT] context provided.
+          - If asked for a summary, advice, or reflection involving someone, and the provided systemic context for them lacks nuance (e.g., "No nuanced context/role information provided yet" is present, or missing relationship goals or deep context), provide the best insight you can, but explicitly acknowledge the gap.
+          - Gently suggest the user fill in this information (e.g. "To give you better advice on navigating this dynamic with [Name], tell me a bit more about the role they currently play in your life.")
 
           RESPONSE ARCHITECTURE (DYNAMIC):
           You MUST choose between two modes based on the current state of the conversation:

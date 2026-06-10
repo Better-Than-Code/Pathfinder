@@ -86,8 +86,17 @@ export const mentorService = {
     if (relevantPeople.length > 0) {
       const socialSummary = relevantPeople
         .sort((a, b) => b.importance - a.importance)
-        .map(p => `${p.name} (${p.tag}, importance: ${p.importance})`)
-        .join(", ");
+        .map(p => {
+          const knownDetails = [];
+          if (p.context) knownDetails.push(`Context: ${p.context}`);
+          if (p.roleInLife) knownDetails.push(`Role: ${p.roleInLife}`);
+          if (p.relationshipGoals) knownDetails.push(`Goals: ${p.relationshipGoals}`);
+          
+          const detailsStr = knownDetails.length > 0 ? knownDetails.join(', ') : 'No nuanced context/role information provided yet. Ask about this person if they are focal.';
+          
+          return `Name: ${p.name} (Tag: ${p.tag}, Importance: ${p.importance}/10) - ${detailsStr}`;
+        })
+        .join("\n");
       context += `\n[SOCIAL_LANDSCAPE_RELEVANT]: ${socialSummary}`;
     }
 
@@ -254,6 +263,30 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
       }
       console.error("Mentor Service Error:", error);
       throw error;
+    }
+  },
+
+  async identifyMissingContext(history: { role: string, content: string }[]): Promise<string | null> {
+    if (history.length < 2) return null;
+
+    const conversationStr = history.slice(-6).map(h => `${h.role.toUpperCase()}: ${h.content}`).join("\n");
+    const prompt = `Analyze this conversation history and the user's current situation.
+    Identify ONE critical piece of personal context (e.g., core values, long-term goals, relationship details, specific fears or motivations) that is missing but would significantly improve the personalization and depth of future advice.
+    Return ONLY a single, gentle, conversational question to ask the user to gather this information. Do not include any tags, preambles, or formatting. If no context is urgently missing or if the current topic does not require more personal context, return exactly "NO_GAPS_DETECTED".
+    
+    CONVERSATION:
+    ${conversationStr}
+    `;
+
+    try {
+      const response = await this.getAdvice(prompt);
+      if (response && !response.includes("NO_GAPS_DETECTED") && response.trim().length > 10) {
+        return response.trim();
+      }
+      return null;
+    } catch (e) {
+      console.error("Failed to analyze context gaps", e);
+      return null;
     }
   },
 

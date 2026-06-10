@@ -5,7 +5,8 @@ import {
   MessageSquare, 
   Compass, 
   Database,
-  User
+  User,
+  Search
 } from "lucide-react";
 import { TooltipProvider, Tooltip } from "./components/Tooltip";
 import MentorChat from "./components/MentorChat";
@@ -14,8 +15,11 @@ import UserProfile from "./components/UserProfile";
 import Onboarding from "./components/Onboarding";
 import HomeTab from "./components/HomeTab";
 import GrowthTab from "./components/GrowthTab";
+import DailyCheckInOverlay from "./components/HomeWidgets/DailyCheckInOverlay";
+import GlobalOmnibox from "./components/GlobalOmnibox";
 import { mentorService, Attachment } from "./services/mentorService";
 import { memoryService } from "./services/memoryService";
+import { AckActivity, AckTone, generateAckMessage } from "./utils/ackMessages";
 
 export interface Message {
   role: "user" | "mentor";
@@ -31,12 +35,29 @@ export interface Message {
   };
 }
 
+export const AckContext = React.createContext<(activity: AckActivity, tone?: AckTone) => void>(() => {});
+
 type Tab = "home" | "chat" | "growth" | "vault" | "profile";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>("home");
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showCheckIn, setShowCheckIn] = useState(false);
+  const [isOmniboxOpen, setIsOmniboxOpen] = useState(false);
+  const [ackMessage, setAckMessage] = useState<string | null>(null);
   const [initialChatPrompt, setInitialChatPrompt] = useState<string | null>(null);
+
+  // Keyboard shortcut for Omnibox
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setIsOmniboxOpen(prev => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   // Lifted Chat State
   const [messages, setMessages] = useState<Message[]>(() => {
@@ -53,8 +74,43 @@ export default function App() {
     const onboarded = localStorage.getItem("pathfinder_onboarding_completed");
     if (!onboarded) {
       setShowOnboarding(true);
+    } else {
+      // Check if we need to show the daily check-in
+      const today = new Date().toDateString();
+      const lastCheckIn = localStorage.getItem("pathfinder_last_checkin_date");
+      const skipCount = parseInt(localStorage.getItem("pathfinder_checkin_skip_count") || "0", 10);
+      const isPermanentlySkipped = localStorage.getItem("pathfinder_checkin_disabled") === "true";
+
+      if (lastCheckIn !== today && !isPermanentlySkipped && skipCount < 3) {
+        setShowCheckIn(true);
+      }
     }
   }, []);
+
+  const handleCheckInComplete = (skipped: boolean) => {
+    const today = new Date().toDateString();
+    localStorage.setItem("pathfinder_last_checkin_date", today);
+    
+    if (skipped) {
+      const skipCount = parseInt(localStorage.getItem("pathfinder_checkin_skip_count") || "0", 10) + 1;
+      localStorage.setItem("pathfinder_checkin_skip_count", skipCount.toString());
+      if (skipCount >= 3) {
+         localStorage.setItem("pathfinder_checkin_disabled", "true");
+         setAckMessage("Check-in widget docked to Home due to continuous skips.");
+      }
+    } else {
+      localStorage.setItem("pathfinder_checkin_skip_count", "0");
+    }
+    
+    setShowCheckIn(false);
+  };
+
+  useEffect(() => {
+    if (ackMessage) {
+      const t = setTimeout(() => setAckMessage(null), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [ackMessage]);
 
   // Persistent session saving
   useEffect(() => {
@@ -138,6 +194,10 @@ export default function App() {
     }
   };
 
+  const triggerAck = (activity: AckActivity, tone: AckTone = 'supportive') => {
+    setAckMessage(generateAckMessage(activity, tone));
+  };
+
   const navItems = [
     { id: "growth", label: "Path", icon: <Trophy size={20} /> },
     { id: "vault", label: "Vault", icon: <Database size={20} /> },
@@ -147,10 +207,36 @@ export default function App() {
   ];
 
   return (
+    <AckContext.Provider value={triggerAck}>
     <TooltipProvider>
       <div className="min-h-screen flex flex-col bg-natural-bg font-sans selection:bg-natural-sage/20 text-natural-text pb-32">
+        <GlobalOmnibox 
+          isOpen={isOmniboxOpen} 
+          onClose={() => setIsOmniboxOpen(false)} 
+          onNavigate={(tab) => {
+            setActiveTab(tab as Tab);
+          }}
+        />
         {showOnboarding && <Onboarding onComplete={() => setShowOnboarding(false)} />}
+        {!showOnboarding && showCheckIn && (
+          <DailyCheckInOverlay 
+            onComplete={(skipped: boolean) => handleCheckInComplete(skipped)} 
+          />
+        )}
         
+        <AnimatePresence>
+          {ackMessage && (
+            <motion.div 
+              initial={{ opacity: 0, y: -20, x: "-50%" }}
+              animate={{ opacity: 1, y: 0, x: "-50%" }}
+              exit={{ opacity: 0, y: -20, x: "-50%" }}
+              className="fixed top-24 left-1/2 z-[70] bg-white/90 backdrop-blur-sm px-6 py-3 rounded-full border border-natural-border shadow-soft text-natural-heading text-sm serif tracking-wide font-medium"
+            >
+              {ackMessage}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Header */}
       <header className="flex items-center justify-between px-8 py-6 bg-transparent sticky top-0 z-40 backdrop-blur-sm">
         <div className="flex items-center gap-3">
@@ -164,8 +250,42 @@ export default function App() {
         </div>
         
         <div className="flex items-center gap-4 bg-white/50 border border-natural-border px-4 py-2 rounded-2xl">
-          <div className="w-1.5 h-1.5 rounded-full bg-natural-sage animate-pulse"></div>
-          <span className="text-[10px] uppercase tracking-widest text-natural-muted font-bold">Pathfinder 3.1 Online</span>
+          <button
+            onClick={() => setIsOmniboxOpen(true)}
+            className="flex items-center gap-2 text-[9px] uppercase tracking-widest text-natural-muted hover:text-natural-heading font-black cursor-pointer transition-colors border-r border-natural-border/60 pr-3"
+            title="Global Search (Cmd/Ctrl + K)"
+          >
+            <Search size={12} /> Search Vault
+          </button>
+          {localStorage.getItem("pathfinder_checkin_disabled") === "true" && (
+            <button 
+              type="button"
+              onClick={() => {
+                localStorage.removeItem("pathfinder_checkin_disabled");
+                localStorage.setItem("pathfinder_checkin_skip_count", "0");
+                window.location.reload();
+              }}
+              className="text-[9px] uppercase tracking-widest text-natural-sage hover:text-natural-heading font-black cursor-pointer transition-colors border-r border-natural-border/60 pr-3"
+              title="Re-enable Daily Focus Check-in"
+            >
+              Re-enable Focus overlay
+            </button>
+          )}
+          <button 
+            type="button"
+            onClick={() => {
+              localStorage.removeItem("pathfinder_onboarding_completed");
+              window.location.reload();
+            }}
+            className="text-[9px] uppercase tracking-widest text-natural-clay hover:text-natural-heading font-black cursor-pointer transition-colors border-r border-natural-border/60 pr-3"
+            title="Reset storage to retake onboarding"
+          >
+            Reset Onboarding
+          </button>
+          <div className="flex items-center gap-1.5">
+            <div className="w-1.5 h-1.5 rounded-full bg-natural-sage animate-pulse"></div>
+            <span className="text-[10px] uppercase tracking-widest text-natural-muted font-bold">Pathfinder 3.1 Online</span>
+          </div>
         </div>
       </header>
 
@@ -256,6 +376,7 @@ export default function App() {
       </main>
       </div>
     </TooltipProvider>
+    </AckContext.Provider>
   );
 }
 

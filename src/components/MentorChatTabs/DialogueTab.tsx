@@ -1,0 +1,587 @@
+import React, { useRef, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { Send, Sparkles, Loader2, Paperclip, FileText, X, Archive, CheckCircle2, RefreshCcw, Brain, Globe, Link2 } from "lucide-react";
+import { Tooltip } from "../Tooltip";
+import MessageBubble from "../MessageBubble";
+import { Message } from "../../App";
+import { Attachment, mentorService } from "../../services/mentorService";
+import { memoryService, Memory } from "../../services/memoryService";
+import { getMoodById, MOODS } from "../../constants";
+import { parseMentorResponse } from "../../utils/mentorParsing";
+
+export interface DialogueTabProps {
+  messages: Message[];
+  handleNewSession: () => void;
+  newSessionSuccess: boolean;
+  showArchivedNote: boolean;
+  setPendingAction: React.Dispatch<React.SetStateAction<{ type: 'archive' | 'delete', index: number } | null>>;
+  isArchiving: boolean;
+  showNewSessionConfirm: boolean;
+  archiveProgress: { message: string, percent: number } | null;
+  setShowNewSessionConfirm: (val: boolean) => void;
+  handleArchiveAndNew: () => void;
+  startFreshSession: () => void;
+  messagesEndRef: React.RefObject<HTMLDivElement | null>;
+  handleMarkComplete: (index: number) => void;
+  onConsultStrategy: () => void;
+  urlError: string | null;
+  setUrlError: (val: string | null) => void;
+  isMoodSelectorOpen: boolean;
+  setIsMoodSelectorOpen: (val: boolean) => void;
+  currentMoodId: string;
+  setCurrentMoodId: (val: string) => void;
+  attachments: Attachment[];
+  removeAttachment: (idx: number) => void;
+  isUrlInputOpen: boolean;
+  setIsUrlInputOpen: (val: boolean) => void;
+  urlInput: string;
+  setUrlInput: (val: string) => void;
+  handleUrlFetchAndSummarize: () => void;
+  isUrlFetching: boolean;
+  isReadingContext: boolean;
+  input: string;
+  setInput: (val: string) => void;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+  handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  isLoading: boolean;
+  sendSuccess: boolean;
+  onSend: (override?: string) => void;
+  onSendRetry: (content: string) => void;
+  webSearchActive: boolean;
+  setWebSearchActive: (val: boolean) => void;
+  resonanceMemories: Memory[];
+  isResonanceOpen: boolean;
+  setIsResonanceOpen: (val: boolean) => void;
+  formatTime: (ts: number) => string;
+  contextGapQuestion: string | null;
+  setContextGapQuestion: (val: string | null) => void;
+}
+
+export default function DialogueTab(props: DialogueTabProps) {
+  const {
+    messages, handleNewSession, newSessionSuccess, showArchivedNote, setPendingAction, isArchiving,
+    showNewSessionConfirm, archiveProgress, setShowNewSessionConfirm, handleArchiveAndNew, startFreshSession,
+    messagesEndRef, handleMarkComplete, onConsultStrategy, urlError, setUrlError, isMoodSelectorOpen,
+    setIsMoodSelectorOpen, currentMoodId, setCurrentMoodId, attachments, removeAttachment, isUrlInputOpen,
+    setIsUrlInputOpen, urlInput, setUrlInput, handleUrlFetchAndSummarize, isUrlFetching, isReadingContext,
+    input, setInput, fileInputRef, handleFileChange, isLoading, sendSuccess, onSend, onSendRetry,
+    webSearchActive, setWebSearchActive, resonanceMemories, isResonanceOpen, setIsResonanceOpen,
+    formatTime, contextGapQuestion, setContextGapQuestion
+  } = props;
+
+  const [contextAnswer, setContextAnswer] = useState("");
+
+  return (
+    <>
+      <div className="bg-natural-sub/20 px-6 py-3 border-b border-natural-border flex justify-between items-center">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-natural-sage animate-pulse" />
+            <span className="text-[10px] uppercase font-bold tracking-widest text-natural-muted">Consultation</span>
+          </div>
+          <Tooltip content="Reset consultation and start fresh" side="bottom">
+            <motion.button 
+              whileTap={{ scale: 0.95 }}
+              onClick={handleNewSession}
+              className={`flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest transition-colors border-l border-natural-border/50 pl-4 ${newSessionSuccess ? 'text-natural-sage' : 'text-natural-muted hover:text-natural-text'}`}
+            >
+              {newSessionSuccess ? <CheckCircle2 size={12} /> : <RefreshCcw size={12} />}
+              {newSessionSuccess ? 'Started' : 'New Session'}
+            </motion.button>
+          </Tooltip>
+        </div>
+        <div className="flex items-center gap-4">
+          {showArchivedNote ? (
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
+              className="flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest text-natural-sage transition-colors"
+            >
+              <CheckCircle2 size={12} />
+              Saved to Memory
+            </motion.div>
+          ) : (
+            <Tooltip content="Distill key insights into your permanent Memory Vault" side="bottom">
+              <motion.button 
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setPendingAction({ type: 'archive', index: -1 })}
+                disabled={messages.length < 3 || isArchiving}
+                className="flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest text-natural-muted hover:text-natural-sage transition-colors disabled:opacity-30"
+              >
+                {isArchiving ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />}
+                Save Session to Memory
+              </motion.button>
+            </Tooltip>
+          )}
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {showNewSessionConfirm && (
+          <motion.div 
+            key="new-session-confirm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-50 bg-white/80 backdrop-blur-md flex items-center justify-center p-6"
+          >
+            <motion.div 
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              className="bg-white border border-natural-border shadow-2xl rounded-3xl p-8 max-w-sm w-full text-center space-y-6"
+            >
+              <div className="w-16 h-16 bg-natural-sub rounded-full flex items-center justify-center mx-auto text-natural-heading">
+                <Archive size={32} />
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-natural-heading mb-2">Preserve these insights?</h3>
+                <p className="text-sm text-natural-muted leading-relaxed">
+                  This session contains valuable reflections. Would you like to summarize and store them in your Memory Vault before starting fresh?
+                </p>
+              </div>
+
+              {isArchiving && archiveProgress && (
+                <div className="bg-natural-sub/30 rounded-2xl p-4 border border-natural-border/40 text-left space-y-2">
+                  <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-natural-muted">
+                    <span className="truncate max-w-[180px]">{archiveProgress.message}</span>
+                    <span>{archiveProgress.percent}%</span>
+                  </div>
+                  <div className="w-full bg-natural-sub/50 rounded-full h-1 overflow-hidden">
+                    <motion.div 
+                      className="bg-natural-heading h-full"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${archiveProgress.percent}%` }}
+                      transition={{ duration: 0.2 }}
+                    />
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-3">
+                <button
+                  onClick={handleArchiveAndNew}
+                  disabled={isArchiving}
+                  className="w-full py-4 bg-natural-heading text-white rounded-full text-xs font-black uppercase tracking-widest hover:bg-natural-text transition-all flex items-center justify-center gap-2 shadow-lg"
+                >
+                  {isArchiving ? <Loader2 size={16} className="animate-spin" /> : <Archive size={16} />}
+                  Extract Memories
+                </button>
+                <button
+                  onClick={startFreshSession}
+                  className="w-full py-4 bg-white border border-natural-border text-natural-muted rounded-full text-xs font-black uppercase tracking-widest hover:bg-natural-bg transition-all"
+                >
+                  Just Start New Session
+                </button>
+                <button
+                  onClick={() => setShowNewSessionConfirm(false)}
+                  className="text-[10px] font-bold text-natural-muted hover:text-natural-clay uppercase tracking-widest underline underline-offset-4"
+                >
+                  Go Back to Chat
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {showArchivedNote && (
+          <motion.div 
+            key="archived-success-toast"
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="absolute top-28 left-1/2 -translate-x-1/2 z-10 bg-natural-heading text-white px-4 py-2 rounded-full text-[10px] uppercase tracking-widest font-bold flex items-center gap-2 shadow-xl"
+          >
+            <CheckCircle2 size={14} /> Session Insights Saved to Vault
+          </motion.div>
+        )}
+        {urlError && (
+          <motion.div 
+            key="archived-error-toast"
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="absolute top-28 left-1/2 -translate-x-1/2 z-10 bg-natural-clay text-white px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest font-bold flex items-center gap-2 shadow-xl max-w-[80%] text-center"
+          >
+            <X size={14} /> {urlError}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex-1 overflow-y-auto p-1 md:p-4 space-y-6 scrollbar-hide">
+        <AnimatePresence initial={false}>
+          {messages.length > 0 && messages[messages.length - 1].role === "user" && !isLoading && (
+            <div className="flex justify-center mb-4">
+              <Tooltip content="Trigger a structured strategic breakdown of current themes" side="top">
+                <motion.button
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  onClick={() => onSend("Please provide a deep strategic reflection on our current conversation.")}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full border border-transparent bg-natural-sage/5 text-natural-sage text-[10px] font-black uppercase tracking-widest hover:bg-natural-sage hover:text-white transition-all shadow-sm group"
+                >
+                  <Brain size={12} className="opacity-70 group-hover:opacity-100" />
+                  Request Deep Reflection
+                </motion.button>
+              </Tooltip>
+            </div>
+          )}
+          {messages.map((m, idx) => {
+            const parsed = m.role === "mentor" ? parseMentorResponse(m.content) : null;
+            const hasAnalysis = parsed && parsed.analysis && parsed.analysis.length > 0;
+            return (
+              <MessageBubble 
+                key={m.timestamp + idx}
+                message={m}
+                index={idx}
+                parsed={parsed}
+                hasAnalysis={hasAnalysis}
+                onConsultStrategy={onConsultStrategy}
+                onSendRetry={onSendRetry}
+                formatTime={formatTime}
+                isComplete={m.isComplete}
+                onMarkComplete={() => handleMarkComplete(idx)}
+              />
+            );
+          })}
+        </AnimatePresence>
+        {isLoading && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-natural-heading text-white flex items-center justify-center shadow-sm shrink-0">
+              <motion.div
+                animate={{ 
+                  scale: [1, 1.2, 1],
+                  rotate: [0, 180, 360]
+                }}
+                transition={{ 
+                  duration: 3, 
+                  repeat: Infinity,
+                  ease: "linear"
+                }}
+              >
+                <Sparkles size={14} />
+              </motion.div>
+            </div>
+            <div className="px-6 py-3.5 rounded-2xl rounded-tl-[4px] bg-white/40 backdrop-blur-md border border-natural-border text-natural-text flex flex-col gap-1 shadow-sm">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-natural-muted">Pathfinder is contemplating</span>
+                <motion.span 
+                  animate={{ opacity: [0, 1, 0] }}
+                  transition={{ duration: 1.5, repeat: Infinity, times: [0, 0.5, 1] }}
+                  className="flex gap-0.5"
+                >
+                  <span className="w-1 h-1 rounded-full bg-natural-sage" />
+                  <span className="w-1 h-1 rounded-full bg-natural-sage" />
+                  <span className="w-1 h-1 rounded-full bg-natural-sage" />
+                </motion.span>
+              </div>
+              <div className="h-1 w-24 bg-natural-sub rounded-full overflow-hidden">
+                <motion.div 
+                  animate={{ x: [-100, 100] }}
+                  transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                  className="h-full w-12 bg-gradient-to-r from-transparent via-natural-sage to-transparent" 
+                />
+              </div>
+            </div>
+          </motion.div>
+        )}
+        <AnimatePresence>
+          {isReadingContext && (
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              className="flex justify-center my-4"
+            >
+              <div className="px-4 py-2 bg-natural-heading text-white rounded-full text-[9px] font-black uppercase tracking-[0.3em] flex items-center gap-3 shadow-xl">
+                <Loader2 size={12} className="animate-spin text-natural-sage" />
+                Synchronizing Memory Vault
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {contextGapQuestion && !isLoading && (
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="px-6 py-4 rounded-3xl bg-natural-sage/5 border border-natural-sage/20 flex gap-4 w-full shadow-sm"
+            >
+              <div className="w-8 h-8 rounded-full bg-natural-sage text-white flex items-center justify-center shrink-0">
+                <Brain size={14} />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-natural-sage">Context Requested</span>
+                  <button onClick={() => setContextGapQuestion(null)} className="text-natural-muted hover:text-natural-text">
+                    <X size={12} />
+                  </button>
+                </div>
+                <p className="text-sm text-natural-heading leading-relaxed mb-3">
+                  {contextGapQuestion}
+                </p>
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    value={contextAnswer}
+                    onChange={(e) => setContextAnswer(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && contextAnswer.trim() && !isLoading) {
+                        e.preventDefault();
+                        onSend(`[Context Update]: ${contextAnswer.trim()}`);
+                        setContextAnswer("");
+                        setContextGapQuestion(null);
+                      }
+                    }}
+                    placeholder="Provide context to enrich the mentor's understanding..."
+                    className="w-full bg-white border border-natural-border/60 rounded-xl py-2 pl-3 pr-10 text-sm text-natural-heading placeholder:text-natural-muted/50 focus:outline-none focus:border-natural-sage/40 transition-colors"
+                  />
+                  <button
+                    onClick={() => {
+                      if (contextAnswer.trim() && !isLoading) {
+                        onSend(`[Context Update]: ${contextAnswer.trim()}`);
+                        setContextAnswer("");
+                        setContextGapQuestion(null);
+                      }
+                    }}
+                    disabled={!contextAnswer.trim() || isLoading}
+                    className="absolute right-2 p-1.5 bg-natural-sage text-white rounded-lg disabled:opacity-50 transition-opacity"
+                  >
+                    <Send size={12} />
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      <div className="p-2 border-t border-natural-border bg-natural-sub/30 space-y-2 relative">
+        <AnimatePresence>
+          {isResonanceOpen && resonanceMemories.length > 0 && (
+            <motion.div 
+              initial={{ opacity: 0, y: 10, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.95 }}
+              className="absolute bottom-full left-4 right-4 mb-4 z-40"
+            >
+              <div className="bg-white/95 backdrop-blur-md border border-natural-sage/30 rounded-2xl p-4 shadow-xl shadow-natural-heading/10">
+                <div className="flex justify-between items-center mb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 bg-natural-sage rounded-full animate-pulse" />
+                    <span className="text-[9px] font-black uppercase tracking-widest text-natural-sage">Vault Resonance Active</span>
+                  </div>
+                  <button onClick={() => setIsResonanceOpen(false)} className="text-natural-muted hover:text-natural-text p-1">
+                    <X size={12} />
+                  </button>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {resonanceMemories.map((memo) => (
+                     <div key={memo.id} className="flex items-start gap-2 bg-natural-sage/5 p-2 rounded-xl border border-natural-sage/10">
+                        <Brain size={12} className="text-natural-sage mt-0.5 shrink-0" />
+                        <p className="text-[10px] text-natural-text leading-tight italic line-clamp-1">
+                          "{memo.content.replace(/^• /, '').substring(0, 120)}..."
+                        </p>
+                     </div>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
+          {attachments.length > 0 && (
+            <motion.div 
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="flex flex-wrap gap-2"
+            >
+              {attachments.map((att, idx) => {
+                const isImage = att.mimeType.startsWith('image/');
+                return (
+                  <div key={idx} className="relative group rounded-xl overflow-hidden shadow-sm border border-natural-border bg-white flex-shrink-0" style={{ width: '70px', height: '70px' }}>
+                    {isImage ? (
+                      <img src={`data:${att.mimeType};base64,${att.data}`} alt={att.name || "Attachment"} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-2 text-natural-muted bg-natural-sub/30">
+                        <FileText size={20} className="mb-1 text-natural-clay" />
+                        <span className="truncate w-full text-center text-[8px] font-bold uppercase tracking-wider">{att.name?.split('.').pop() || 'FILE'}</span>
+                      </div>
+                    )}
+                    <button 
+                      onClick={() => removeAttachment(idx)} 
+                      className="absolute bg-white/90 backdrop-blur-sm top-1 right-1 p-1 rounded-full text-natural-muted hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all shadow-sm"
+                      title="Remove attachment"
+                    >
+                      <X size={10} />
+                    </button>
+                  </div>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {isUrlInputOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="mb-3 p-3.5 bg-sky-50/10 dark:bg-sky-950/20 border border-sky-100/30 rounded-2xl flex flex-col gap-2.5 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-natural-text flex items-center gap-1.5">
+                  <Link2 size={14} className="text-blue-500" />
+                  <span>Fetch & Summarize Webpage</span>
+                </span>
+                <button
+                  onClick={() => {
+                    setIsUrlInputOpen(false);
+                    setUrlError(null);
+                    setUrlInput("");
+                  }}
+                  className="text-natural-muted hover:text-red-500 transition-colors"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  placeholder="Enter webpage URL (e.g. https://example.com/article)"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleUrlFetchAndSummarize();
+                    }
+                  }}
+                  disabled={isUrlFetching}
+                  className="flex-1 bg-white border border-natural-border rounded-xl px-3 py-1.5 text-xs text-natural-text focus:outline-none focus:ring-1 focus:ring-natural-sage disabled:bg-gray-50"
+                />
+                <button
+                  onClick={handleUrlFetchAndSummarize}
+                  disabled={isUrlFetching || !urlInput.trim()}
+                  className="bg-natural-sage hover:bg-natural-sage-dark hover:opacity-90 disabled:opacity-50 text-white font-medium text-xs px-4 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm transition-all focus:outline-none"
+                >
+                  {isUrlFetching ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" />
+                      <span>Processing...</span>
+                    </>
+                  ) : (
+                    <span>Summarize</span>
+                  )}
+                </button>
+              </div>
+              
+              {urlError && (
+                <div className="text-[11px] text-red-600 font-medium pl-1">{urlError}</div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div className="relative flex items-end bg-white border border-natural-border rounded-[24px] shadow-sm focus-within:ring-2 focus-within:ring-natural-sage focus-within:border-transparent transition-all p-1.5">
+          <div className="flex items-center pb-2">
+            <Tooltip content="Share your current focus or mood">
+              <button
+                onClick={() => setIsMoodSelectorOpen(!isMoodSelectorOpen)}
+                className={`pl-3 pr-1 transition-colors flex-shrink-0 focus:outline-none ${isMoodSelectorOpen ? 'text-natural-sage' : 'text-natural-muted hover:text-natural-sage'}`}
+              >
+                {getMoodById(currentMoodId).icon}
+              </button>
+            </Tooltip>
+            <Tooltip content="Attach relevant documents or images for analysis">
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="px-2 text-natural-muted hover:text-natural-sage transition-colors flex-shrink-0 focus:outline-none"
+              >
+                <Paperclip size={20} />
+              </button>
+            </Tooltip>
+            <Tooltip content={webSearchActive ? "Disable real-time web search" : "Search external information inline"}>
+              <button
+                onClick={() => setWebSearchActive(!webSearchActive)}
+                className={`px-2 transition-colors flex-shrink-0 focus:outline-none ${webSearchActive ? 'text-blue-500 hover:text-blue-600' : 'text-natural-muted hover:text-blue-500'}`}
+              >
+                <Globe size={20} className={webSearchActive ? "animate-pulse" : ""} />
+              </button>
+            </Tooltip>
+            <Tooltip content="Summarize webpage with URL inline">
+              <button
+                type="button"
+                onClick={() => setIsUrlInputOpen(!isUrlInputOpen)}
+                className={`px-2 transition-colors flex-shrink-0 focus:outline-none ${isUrlInputOpen ? 'text-blue-500 hover:text-blue-600' : 'text-natural-muted hover:text-blue-500'}`}
+              >
+                <Link2 size={20} className={isUrlInputOpen ? "animate-pulse" : ""} />
+              </button>
+            </Tooltip>
+          </div>
+
+          <textarea
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                onSend();
+              }
+            }}
+            rows={1}
+            placeholder="Share your reflection..."
+            className="flex-1 py-2 px-3 bg-transparent focus:outline-none text-sm text-natural-text placeholder:text-natural-muted resize-none max-h-[200px]"
+          />
+          
+          {isMoodSelectorOpen && (
+            <div className="absolute bottom-full left-0 mb-4 p-3 bg-white border border-natural-border shadow-2xl rounded-2xl grid grid-cols-2 gap-2 z-50 w-72">
+               {MOODS.map(mood => (
+                  <button 
+                    key={mood.id}
+                    onClick={() => {
+                      memoryService.logMood(mood.id, true);
+                      setCurrentMoodId(mood.id);
+                      setIsMoodSelectorOpen(false);
+                    }}
+                    className={`flex items-center gap-3 p-2.5 rounded-xl text-xs hover:opacity-80 transition-opacity w-full ${mood.color} ${currentMoodId === mood.id ? 'ring-2 ring-natural-sage shadow-sm' : ''}`}
+                  >
+                    {mood.icon}
+                    <span className="font-bold">{mood.label}</span>
+                  </button>
+               ))}
+            </div>
+          )}
+          <input 
+            type="file"
+            ref={fileInputRef as any}
+            onChange={handleFileChange}
+            multiple
+            className="hidden"
+            accept="image/*,.pdf,.txt,.md"
+          />
+          <div className="pr-1 pl-2 pb-1 flex items-center">
+            <Tooltip content="Submit reflection to Pathfinder">
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                onClick={() => onSend()}
+                disabled={isLoading || (!input.trim() && attachments.length === 0)}
+                className={`p-2.5 text-white rounded-full flex items-center justify-center transition-all shadow-sm disabled:opacity-30 flex-shrink-0 ${sendSuccess ? 'bg-natural-sage' : 'bg-natural-heading hover:bg-natural-text'}`}
+              >
+                {sendSuccess ? <CheckCircle2 size={18} /> : <Send size={18} />}
+              </motion.button>
+            </Tooltip>
+          </div>
+        </div>
+      </div>
+      <div className="h-4" />
+    </>
+  );
+}

@@ -118,10 +118,10 @@ const MessageBubble = React.memo(({
               <motion.div 
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
-                className="mt-5 pt-5 border-t border-natural-border/60 space-y-4"
+                className="mt-5 pt-5 space-y-4"
               >
-                <div className="bg-natural-sub/40 p-5 rounded-2xl text-natural-text text-[13px] leading-relaxed border border-natural-border/40 shadow-inner">
-                  <div className="flex items-center gap-2 font-black text-[9px] uppercase tracking-[0.2em] text-natural-muted mb-3">
+                <div className="bg-natural-sub/30 p-5 rounded-2xl text-natural-text text-[13px] leading-relaxed">
+                  <div className="flex items-center gap-2 font-black text-[9px] uppercase tracking-[0.2em] text-natural-muted mb-3 opacity-60">
                     <Brain size={10} className="text-natural-sage" />
                     Deep Analysis
                   </div>

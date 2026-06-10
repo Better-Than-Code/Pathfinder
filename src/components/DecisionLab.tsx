@@ -5,6 +5,7 @@ import { mentorService } from "../services/mentorService";
 import { memoryService } from "../services/memoryService";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { DecisionOptionsList } from "./DecisionWidgets/DecisionOptionsList";
 
 export default function DecisionLab() {
   const [decision, setDecision] = useState("");
@@ -66,7 +67,7 @@ export default function DecisionLab() {
   return (
     <div className="max-w-5xl mx-auto p-4 space-y-8">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-        <div className="space-y-6 card-natural p-8 animate-in fade-in slide-in-from-bottom-4 duration-700 border-natural-border/50">
+        <div className="space-y-6 card-natural bg-white/70 backdrop-blur-sm p-8 animate-in fade-in slide-in-from-bottom-4 duration-700 shadow-[0_8px_40px_rgba(0,0,0,0.02)]">
           <div className="space-y-4">
             <label className="text-[10px] uppercase tracking-[0.2em] text-natural-muted font-bold flex items-center gap-2">
               <Info size={12} className="text-natural-sage" /> The Dilemma
@@ -75,57 +76,11 @@ export default function DecisionLab() {
               value={decision}
               onChange={(e) => setDecision(e.target.value)}
               placeholder="What core decision are you trying to make?"
-              className="w-full text-lg serif p-6 bg-natural-sub/30 border border-natural-border rounded-2xl focus:outline-none focus:border-natural-sage transition-all resize-none h-40 text-natural-text"
+              className="w-full text-lg serif p-6 bg-white border border-transparent rounded-2xl focus:outline-none focus:border-natural-sage/30 transition-all resize-none h-40 text-natural-text shadow-sm"
             />
           </div>
 
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <label className="text-[10px] uppercase tracking-[0.2em] text-natural-muted font-bold">Options to Weigh</label>
-              <span className="text-[10px] text-natural-muted italic">{options.length} options added</span>
-            </div>
-            
-            <div className="space-y-3 max-h-[320px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-natural-border">
-              <AnimatePresence initial={false}>
-                {options.map((option, idx) => (
-                  <motion.div 
-                    key={option.id}
-                    initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                    animate={{ opacity: 1, height: "auto", marginTop: 12 }}
-                    exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                    className="flex gap-3 items-center group"
-                  >
-                    <div className="w-6 h-6 rounded-full bg-natural-sub flex items-center justify-center text-[10px] font-bold text-natural-muted shrink-0">
-                      {idx + 1}
-                    </div>
-                    <input
-                      type="text"
-                      value={option.value}
-                      onChange={(e) => updateOption(option.id, e.target.value)}
-                      placeholder={`Describe option ${idx + 1}...`}
-                      className="flex-1 p-4 bg-white border border-natural-border rounded-2xl focus:outline-none focus:border-natural-sage transition-all text-sm shadow-sm"
-                    />
-                    {options.length > 2 && (
-                      <button
-                        onClick={() => removeOption(option.id)}
-                        className="p-2 text-natural-muted hover:text-natural-clay transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
-                        title="Remove option"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-            
-            <button
-              onClick={addOption}
-              className="w-full py-4 border-2 border-dashed border-natural-border rounded-2xl flex items-center justify-center gap-2 text-natural-muted text-[10px] font-bold uppercase tracking-widest hover:border-natural-sage hover:text-natural-sage transition-all mt-4"
-            >
-              <Plus size={16} /> Add another path
-            </button>
-          </div>
+          <DecisionOptionsList options={options} updateOption={updateOption} removeOption={removeOption} addOption={addOption} />
 
           <button
             onClick={runAnalysis}
@@ -156,7 +111,7 @@ export default function DecisionLab() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="h-full flex flex-col items-center justify-center text-center p-12 bg-white/50 border border-dashed border-natural-border/60 rounded-[3rem] backdrop-blur-sm"
+                className="h-full flex flex-col items-center justify-center text-center p-12 bg-natural-sub/30 rounded-[3rem] backdrop-blur-[2px]"
               >
                 <div className="w-20 h-20 bg-natural-sub/30 rounded-full flex items-center justify-center mb-6">
                   <CheckCircle size={40} className="text-natural-border/60" />
