@@ -10,6 +10,7 @@ import { MoodChart } from "./GrowthWidgets/MoodChart";
 import { StrategicMilestones } from "./GrowthWidgets/StrategicMilestones";
 import { ActiveJournal } from "./GrowthWidgets/ActiveJournal";
 import { StatsGrid, GrowthStatsData } from "./GrowthWidgets/StatsGrid";
+import { DailyJournalBook } from "./GrowthWidgets/DailyJournalBook";
 
 const moodToValue: Record<string, number> = {
   serene: 5,
@@ -176,6 +177,10 @@ export default function GrowthTab() {
         </div>
 
         <ActiveJournal activeFocus={activeFocus} />
+      </div>
+
+      <div className="pt-8 border-t border-natural-border/10">
+        <DailyJournalBook />
       </div>
     </motion.div>
   );

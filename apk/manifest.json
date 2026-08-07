@@ -1,0 +1,17 @@
+{
+  "appName": "Pathfinder Identity Vault",
+  "packageName": "com.pathfinder.identityvault",
+  "version": "1.0.0",
+  "versionCode": 100,
+  "buildTime": "2026-08-07T16:11:34.888Z",
+  "sha256": "ae2c11aa9922effa1f2540d9db33af7f04aa71a77668e853d8ed9102332ec128",
+  "sizeBytes": 1024234,
+  "downloadUrl": "/apk/pathfinder-release.apk",
+  "aliasUrl": "/apk/app-release.apk",
+  "features": [
+    "6 Functional Psychological Pillars (CBT/ACT, Jungian, Autonomy, Non-Dualism, Flow, Somatic)",
+    "Local-first Memory Vault & Chronicle Sync",
+    "Offline-capable PWA / Android Native Shell",
+    "Real-time Grounded Mentor Engine"
+  ]
+}

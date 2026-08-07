@@ -6,6 +6,7 @@ import MessageBubble from "../MessageBubble";
 import { Message } from "../../App";
 import { Attachment, mentorService } from "../../services/mentorService";
 import { memoryService, Memory } from "../../services/memoryService";
+import { socialService } from "../../services/socialService";
 import { getMoodById, MOODS } from "../../constants";
 import { parseMentorResponse } from "../../utils/mentorParsing";
 
@@ -70,6 +71,59 @@ export default function DialogueTab(props: DialogueTabProps) {
   } = props;
 
   const [contextAnswer, setContextAnswer] = useState("");
+  const [groundingNotification, setGroundingNotification] = useState<string | null>(null);
+  const [isGroundingActive, setIsGroundingActive] = useState(false);
+
+  const handleGroundingResult = (result: any) => {
+    try {
+      if (!result || result.category === "none") return;
+
+      if (result.category === "social" && result.socialEntity) {
+        const entity = result.socialEntity;
+        if (entity.name) {
+          socialService.addPerson({
+            name: entity.name,
+            tag: entity.tag || "friend",
+            yearsKnown: entity.yearsKnown || 1,
+            frequency: entity.frequency || 5,
+            importance: 5,
+            context: entity.context || "Added from dialogue grounding",
+            roleInLife: entity.roleInLife || "",
+            familyRole: entity.familyRole || undefined,
+            relationshipGoals: ""
+          });
+          setGroundingNotification(`${entity.name} (${entity.tag === 'family' ? entity.familyRole || 'Family' : entity.tag}) mapped to your social Landscape`);
+          setTimeout(() => setGroundingNotification(null), 5000);
+        }
+      } else if (result.category === "habit" && result.habitEntity) {
+        const entity = result.habitEntity;
+        if (entity.habitName) {
+          const status = entity.status || "practicing";
+          const formatted = `${status}: ${entity.habitName}`;
+          memoryService.saveMemory(formatted, "personal", ["habit"], "Habits");
+          setGroundingNotification(`Habit registered in Vault: ${entity.habitName}`);
+          setTimeout(() => setGroundingNotification(null), 5000);
+        }
+      } else if (result.category === "goal" && result.goalEntity) {
+        const entity = result.goalEntity;
+        if (entity.goalText) {
+          memoryService.saveMemory(entity.goalText, "goal");
+          setGroundingNotification(`Goal added to active Vision: ${entity.goalText.substring(0, 30)}${entity.goalText.length > 30 ? '...' : ''}`);
+          setTimeout(() => setGroundingNotification(null), 5000);
+        }
+      } else if (result.category === "backstory" && result.backstoryEntity) {
+        const entity = result.backstoryEntity;
+        if (entity.detail) {
+          const targetCategory = entity.categoryType || "personal";
+          memoryService.saveMemory(entity.detail, targetCategory, ["backstory", "history"]);
+          setGroundingNotification(`Backstory detail processed into Chronicle`);
+          setTimeout(() => setGroundingNotification(null), 5000);
+        }
+      }
+    } catch (e) {
+      console.error("Grounding trigger error", e);
+    }
+  };
 
   return (
     <>
@@ -190,6 +244,17 @@ export default function DialogueTab(props: DialogueTabProps) {
             className="absolute top-28 left-1/2 -translate-x-1/2 z-10 bg-natural-heading text-white px-4 py-2 rounded-full text-[10px] uppercase tracking-widest font-bold flex items-center gap-2 shadow-xl"
           >
             <CheckCircle2 size={14} /> Session Insights Saved to Vault
+          </motion.div>
+        )}
+        {groundingNotification && (
+          <motion.div 
+            key="grounding-success-toast"
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="absolute top-28 left-1/2 -translate-x-1/2 z-10 bg-emerald-800 text-white px-4 py-2 rounded-full text-[10px] uppercase tracking-widest font-bold flex items-center gap-2 shadow-xl"
+          >
+            <CheckCircle2 size={14} className="text-emerald-200" /> {groundingNotification}
           </motion.div>
         )}
         {urlError && (
@@ -326,9 +391,22 @@ export default function DialogueTab(props: DialogueTabProps) {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && contextAnswer.trim() && !isLoading) {
                         e.preventDefault();
-                        onSend(`[Context Update]: ${contextAnswer.trim()}`);
+                        const answer = contextAnswer.trim();
+                        const question = contextGapQuestion || "";
+                        onSend(`[Context Update]: ${answer}`);
                         setContextAnswer("");
                         setContextGapQuestion(null);
+
+                        // Trigger self-grounding asynchronously
+                        setIsGroundingActive(true);
+                        mentorService.resolveFoundationGap(question, answer)
+                          .then((res) => {
+                            if (res) {
+                              handleGroundingResult(res);
+                            }
+                          })
+                          .catch((err) => console.error(err))
+                          .finally(() => setIsGroundingActive(false));
                       }
                     }}
                     placeholder="Provide context to enrich the mentor's understanding..."
@@ -337,15 +415,32 @@ export default function DialogueTab(props: DialogueTabProps) {
                   <button
                     onClick={() => {
                       if (contextAnswer.trim() && !isLoading) {
-                        onSend(`[Context Update]: ${contextAnswer.trim()}`);
+                        const answer = contextAnswer.trim();
+                        const question = contextGapQuestion || "";
+                        onSend(`[Context Update]: ${answer}`);
                         setContextAnswer("");
                         setContextGapQuestion(null);
+
+                        // Trigger self-grounding asynchronously
+                        setIsGroundingActive(true);
+                        mentorService.resolveFoundationGap(question, answer)
+                          .then((res) => {
+                            if (res) {
+                              handleGroundingResult(res);
+                            }
+                          })
+                          .catch((err) => console.error(err))
+                          .finally(() => setIsGroundingActive(false));
                       }
                     }}
                     disabled={!contextAnswer.trim() || isLoading}
                     className="absolute right-2 p-1.5 bg-natural-sage text-white rounded-lg disabled:opacity-50 transition-opacity"
                   >
-                    <Send size={12} />
+                    {isGroundingActive ? (
+                      <Loader2 size={12} className="animate-spin text-white" />
+                    ) : (
+                      <Send size={12} />
+                    )}
                   </button>
                 </div>
               </div>

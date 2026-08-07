@@ -278,18 +278,18 @@ export default function CoreIdentityTab({
             <div className="space-y-4 md:space-y-6">
               <div className="flex items-center gap-3">
                 <Sparkles size={14} className="text-natural-sage" />
-                <label className="text-[10px] uppercase tracking-[0.4em] font-black text-white/40 font-mono">The Moral Compass & Non-Negotiables</label>
+                <label className="text-[10px] uppercase tracking-[0.4em] font-black text-white/40 font-mono">Moral Compass & Core Truths</label>
               </div>
               {isEditingDemographics ? (
                 <textarea 
                   className="w-full bg-white/5 border border-white/10 p-6 focus:outline-none focus:border-natural-sage rounded-2xl text-[11px] text-white resize-none h-40 placeholder:text-white/20 font-bold uppercase tracking-[0.2em] leading-loose"
                   value={demographics.coreValues}
                   onChange={e => setDemographics(prev => ({ ...prev, coreValues: e.target.value }))}
-                  placeholder="LIST YOUR NON-NEGOTIABLE VALUES..."
+                  placeholder="WHAT ARE YOUR DEEPEST TRUTHS AND VALUES?..."
                 />
               ) : (
                 <p className="text-xs uppercase tracking-[0.3em] font-black leading-[2.5] text-center max-w-xl mx-auto">
-                  {demographics.coreValues || "DEFINE YOUR CORE VALUES TO ANCHOR YOUR MENTOR"}
+                  {demographics.coreValues || "DEFINE YOUR DEEPEST CORE TRUTHS"}
                 </p>
               )}
             </div>

@@ -23,7 +23,38 @@ export default function MemoryVault() {
   const [editingContent, setEditingContent] = useState("");
   const [editingTags, setEditingTags] = useState("");
   const [editingSubCategory, setEditingSubCategory] = useState("");
-    const [deletedMemory, setDeletedMemory] = useState<Memory | null>(null);
+  const [highlightedMemoryId, setHighlightedMemoryId] = useState<string | null>(null);
+  const [deletedMemory, setDeletedMemory] = useState<Memory | null>(null);
+
+  const handleNavigateToEntity = (id: string, type: "person" | "memory", label: string) => {
+    if (type === "person") {
+      setSearchTerm(label);
+      setFilterCategory("all");
+      setFilterTag(null);
+    } else if (type === "memory") {
+      const targetId = id.replace("memory:", "");
+      const found = memories.find(m => m.id === targetId);
+      if (found) {
+        // Expand target section
+        setExpandedSections(prev => ({ ...prev, [found.category]: true }));
+        setSearchTerm("");
+        setFilterCategory("all"); // Ensure visible regardless of active filters
+        setFilterTag(null);
+        setHighlightedMemoryId(targetId);
+        
+        setTimeout(() => {
+          const el = document.getElementById(`memo-card-${targetId}`);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }, 150);
+
+        setTimeout(() => {
+          setHighlightedMemoryId(null);
+        }, 4000);
+      }
+    }
+  };
   const { imagePromptModal, setImagePromptModal, generatingImageUrl, handleGenerateImage, confirmGenerateImage } = useMemoryImages(setMemories);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const undoTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -328,6 +359,8 @@ export default function MemoryVault() {
                               setConfirmDeleteId={setConfirmDeleteId}
                               handleUpdate={handleUpdate}
                               setEditingId={setEditingId}
+                              onNavigateToEntity={handleNavigateToEntity}
+                              isHighlighted={highlightedMemoryId === memo.id}
                             />
                           ))}
                         </div>

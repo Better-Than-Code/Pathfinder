@@ -131,3 +131,25 @@
 - [x] Fetch and interleave `MemoryVault` entries seamlessly into the Chronicle timeline.
 - [x] Render a unified, aesthetic vertical timeline combining "Foundational Roots", "Epochs & Milestones", and "Memory Echoes".
 - [x] Reconfigure the UI layout to feel like an endless scroll of life history rather than segmented input boxes.
+
+## Phase 19: Cognitive Association Graph & Unified Semantic Memory (⬜ PLANNING)
+**Objective:** Bridge local entity-extraction with enterprise-grade connection models, transitioning point-to-point entries into a multi-dimensional associative graph database.
+
+- [ ] **Dynamic Adjacency Map Structure:** Extend the core memory schema with a `relatedEntityIds` connection map to model intertwined dependencies (e.g., establishing links from a parsed journal event to a social member, goal, or wisdom value).
+- [ ] **Cross-Functional Co-Occurrence Trigger:** Inject relational lookups inside the extraction pipeline (`mentorService.ts`) to automatically link extracted figures and concepts with existing Social Matrix indexes.
+- [ ] **Associative Navigational Rails:** Update Memory Vault and Chronicle interfaces to support "Radial Context Inspection," allowing click-through traversal of related thoughts (serendipitous cognitive navigation).
+
+## Phase 20: Cross-Platform Native Mobile & Android APK Pipeline (✅ COMPLETE)
+**Objective:** Deliver an installable Android APK build artifact stored in the `/apk` root directory, auto-updating on build.
+
+- [x] **Automated Android APK Build Pipeline (`scripts/build-apk.mjs`):** Compile Vite web distribution and package an installable release artifact (`pathfinder-release.apk` & `app-release.apk`) directly inside the project root `/apk` directory.
+- [x] **Express Artifact Distribution API (`/apk` & `/download/apk`):** Mount static APK hosting and download handlers in `server.ts` to allow direct mobile installation and release manifest inspection (`/apk/manifest.json`).
+- [x] **Automated Build Lifecycle Integration:** Integrated `node scripts/build-apk.mjs` into `package.json` build scripts so every application update automatically refreshes the release APK.
+
+## Phase 21: Continuous Update System & Client Delivery Engine (✅ COMPLETE)
+**Objective:** Check for newer builds via `/apk/manifest.json` and empower users to download/install fresh Android release APK updates seamlessly.
+
+- [x] **Update Checker Hook (`useUpdateChecker.ts`):** Fetches release manifest (`/apk/manifest.json`), compares server `buildTime` / `sha256` checksums against local installed versions, and manages update state & dismissal logic.
+- [x] **Global Update Toast & Notification Banner (`UpdateNotifier.tsx`):** Displays a floating banner with new release features, version details, and a 1-click "Install Update (APK)" action.
+- [x] **Foundation Identity Tab Integration:** Built an interactive "Android App & Continuous Release System" management panel in `UserProfile.tsx` for manual update checks and direct APK downloads.
+

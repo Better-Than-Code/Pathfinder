@@ -114,6 +114,73 @@ const MessageBubble = React.memo(({
               )}
             </div>
 
+            {message.role === "mentor" && message.weights && (
+              <details className="group/facet mt-4 pt-3.5 border-t border-natural-border/20">
+                <summary className="flex items-center justify-between list-none cursor-pointer focus:outline-none select-none opacity-50 hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1.5 font-black text-[9px] uppercase tracking-[0.25em] text-natural-muted">
+                    <Sparkles size={10} className="text-natural-sage group-open/facet:animate-spin" />
+                    <span>Cognitive Synthesis</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex gap-1.5 text-[9px] font-mono">
+                      {Object.entries(message.weights)
+                        .filter(([_, val]) => val > 0.15)
+                        .sort((a, b) => b[1] - a[1])
+                        .slice(0, 2)
+                        .map(([key, val]) => (
+                          <span key={key} className="text-natural-muted">
+                            {key} <strong className="text-natural-sage font-black font-sans">{Math.round(val * 100)}%</strong>
+                          </span>
+                        ))
+                      }
+                    </div>
+                    <span className="text-[8px] transform group-open/facet:rotate-90 transition-transform duration-200 text-natural-muted">▶</span>
+                  </div>
+                </summary>
+                
+                <div className="mt-3 space-y-3 p-4 rounded-2xl bg-natural-sub/20 text-[11px] leading-relaxed transition-all duration-300">
+                  {message.explanation && (
+                    <p className="text-natural-heading font-medium italic select-text">
+                      &ldquo;{message.explanation}&rdquo;
+                    </p>
+                  )}
+                  
+                  <div className="space-y-2 pt-1">
+                    {Object.entries(message.weights)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([key, val]) => {
+                        const percentage = Math.round(val * 100);
+                        return (
+                          <div key={key} className="flex items-center justify-between text-[10px]">
+                            <span className="capitalize text-natural-muted min-w-[75px] font-semibold">{key}</span>
+                            <div className="flex-1 mx-3.5 h-[1.5px] bg-natural-border/30 rounded-full overflow-hidden">
+                              <div 
+                                className="h-full bg-natural-sage/70 rounded-full" 
+                                style={{ width: `${percentage}%` }} 
+                              />
+                            </div>
+                            <span className="font-mono text-right text-natural-heading min-w-[30px] font-black">{percentage}%</span>
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  {message.groundingBooks && message.groundingBooks.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-natural-border/10 select-text">
+                      <span className="font-bold uppercase tracking-[0.15em] text-[8px] text-natural-muted">Expert Grounding:</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {message.groundingBooks.map((book, idx) => (
+                          <span key={idx} className="bg-white/80 px-2 py-0.5 rounded-full border border-natural-border text-[9px] text-natural-muted italic font-sans font-medium hover:border-natural-sage hover:text-natural-text transition-colors">
+                            {book}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </details>
+            )}
+
             {hasAnalysis && (
               <motion.div 
                 initial={{ opacity: 0, height: 0 }}

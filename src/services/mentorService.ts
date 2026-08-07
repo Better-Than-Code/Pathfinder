@@ -109,28 +109,28 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
       context += `\n[CURRENT_MOOD]: User is feeling ${mood}.`;
       switch (mood) {
         case 'drained':
-          context += `\n[STYLE_INSTRUCTION]: Keep responses very concise, gentle, and supportive. Avoid heavy analysis.`;
+          context += `\n[STYLE_INSTRUCTION]: Apply Pillar 6 (Somatic & Affective Regulation) & Pillar 4 (Non-Attachment). Keep responses brief, gentle, and grounding. Avoid heavy analysis.`;
           break;
         case 'focused':
-          context += `\n[STYLE_INSTRUCTION]: Provide detailed, strategic advice and deep analysis. Structure thoughts clearly.`;
+          context += `\n[STYLE_INSTRUCTION]: Apply Pillar 5 (Systems & Flow Dynamics) & Pillar 1 (CBT/ACT Values). Provide sharp, strategic guidance and clear leverage points.`;
           break;
         case 'inspired':
-          context += `\n[STYLE_INSTRUCTION]: Provide expansive, creative, and action-oriented encouragement. Amplify their momentum.`;
+          context += `\n[STYLE_INSTRUCTION]: Apply Pillar 3 (Autonomy & Agency) & Pillar 5 (Habit Architecture). Amplify momentum and translate vision into committed identity shifts.`;
           break;
         case 'anxious':
-          context += `\n[STYLE_INSTRUCTION]: Provide calming, grounding, and structured advice. Help the user break problems into small, manageable actions.`;
+          context += `\n[STYLE_INSTRUCTION]: Apply Pillar 6 (Polyvagal Somatic Grounding) & Pillar 4 (Alan Watts / Stoic Non-Attachment). De-escalate overthinking and break fears into tiny, present-moment micro-actions.`;
           break;
         case 'bored':
-          context += `\n[STYLE_INSTRUCTION]: Provide challenging, novel, and intellectually stimulating perspectives. Encourage the user to explore new domains.`;
+          context += `\n[STYLE_INSTRUCTION]: Apply Pillar 2 (Depth & Existential Shadow) & Pillar 5 (Csikszentmihalyi Flow Balance). Offer novel, intellectually stimulating inquiries to unlock new creative growth.`;
           break;
         case 'pensive':
-          context += `\n[STYLE_INSTRUCTION]: Offer reflective, philosophical, and unhurried insights. Ask deep, open-ended questions.`;
+          context += `\n[STYLE_INSTRUCTION]: Apply Pillar 2 (Jungian & Existential Integration) & Pillar 4 (Choiceless Awareness). Offer unhurried, deeply reflective insights and open-ended questions.`;
           break;
         case 'serene':
-          context += `\n[STYLE_INSTRUCTION]: Keep responses calm, affirming, and gently encouraging. Maintain a tranquil and appreciative tone.`;
+          context += `\n[STYLE_INSTRUCTION]: Apply Pillar 4 (Mindful Presence & Wu-Wei). Maintain a quiet, tranquil, and appreciative presence.`;
           break;
         default:
-          context += `\n[STYLE_INSTRUCTION]:Maintain a balanced, helpful, and insightful tone.`;
+          context += `\n[STYLE_INSTRUCTION]: Balance all 6 Psychological Pillars to provide grounded, empathetic, and actionable guidance.`;
       }
     }
 
@@ -254,7 +254,13 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
       }
 
       if (returnFullResponse) {
-        return { text, searchUsed: data.searchUsed };
+        return { 
+          text, 
+          searchUsed: data.searchUsed,
+          weights: data.weights,
+          explanation: data.explanation,
+          groundingBooks: data.groundingBooks
+        };
       }
       return text;
     } catch (error) {
@@ -270,9 +276,26 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
     if (history.length < 2) return null;
 
     const conversationStr = history.slice(-6).map(h => `${h.role.toUpperCase()}: ${h.content}`).join("\n");
-    const prompt = `Analyze this conversation history and the user's current situation.
-    Identify ONE critical piece of personal context (e.g., core values, long-term goals, relationship details, specific fears or motivations) that is missing but would significantly improve the personalization and depth of future advice.
-    Return ONLY a single, gentle, conversational question to ask the user to gather this information. Do not include any tags, preambles, or formatting. If no context is urgently missing or if the current topic does not require more personal context, return exactly "NO_GAPS_DETECTED".
+    
+    // Gather registered system context
+    const existingPeople = socialService.getPeople().map(p => `${p.name} (${p.tag})`).join(", ") || "None";
+    const existingMemories = memoryService.getFormattedContext();
+
+    const prompt = `Analyze this conversation history between the user and Pathfinder (mentor).
+    Identify if the user mentioned any major foundation element that is missing or incomplete in their database:
+    1. A social contact (e.g. Mom, father, sister, boss, coworker, friend, mentor, child) mentioned but not in their social circle.
+    2. A daily routine/habit mentioned but not in their habit lists.
+    3. An ambition/goal mentioned but not in their core goals or vision.
+    4. A backstory element (hardship, native hometown, former profession) mentioned but not in early life.
+
+    EXISTING SOCIAL CIRCLE: [${existingPeople}]
+    EXISTING FOUNDATION CONTEXT:
+    ${existingMemories}
+
+    If a gap is found, return ONLY a single, gentle, conversational question to ask the user to gather the missing details (e.g., "You mentioned your mom, I don't see her in our memory, tell us about her (name, age, role)").
+    Do not include any preambles or formatting.
+    If no foundation gap is seen, identify ONE critical piece of personal context (e.g., core values, long-term goals, relationship details) that is missing.
+    If nothing is missing or if the current topic does not require details, return "NO_GAPS_DETECTED".
     
     CONVERSATION:
     ${conversationStr}
@@ -287,6 +310,23 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
     } catch (e) {
       console.error("Failed to analyze context gaps", e);
       return null;
+    }
+  },
+
+  async resolveFoundationGap(question: string, userAnswer: string) {
+    try {
+      const response = await fetch("/api/resolve-foundation-gap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, userAnswer })
+      });
+      if (response.ok) {
+        return await response.json();
+      }
+      return { category: "none" };
+    } catch (e) {
+      console.error("Failed to resolve foundation gaps:", e);
+      return { category: "none" };
     }
   },
 
@@ -406,6 +446,24 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
   commitExtractedMemories(parsed: any) {
     if (!parsed) return;
 
+    const extractRelatedPersonIds = (text: string): string[] => {
+      const ids: string[] = [];
+      try {
+        const peopleList = socialService.getPeople() || [];
+        const textLower = text.toLowerCase();
+        peopleList.forEach(p => {
+          const nameEscaped = p.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+          const regex = new RegExp(`\\b${nameEscaped}\\b`, 'i');
+          if (regex.test(textLower)) {
+            ids.push(`person:${p.id}`);
+          }
+        });
+      } catch (err) {
+        console.error("[MentorService] related person extraction error:", err);
+      }
+      return ids;
+    };
+
     if (parsed.summary) {
       memoryService.saveMemory(parsed.summary, "session", ["summary"], parsed.sessionId);
     }
@@ -413,7 +471,8 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
     if (parsed.goals && Array.isArray(parsed.goals)) {
       parsed.goals.forEach((g: any) => {
         if (g.isNew) {
-          memoryService.saveMemory(g.text, "goal");
+          const rels = extractRelatedPersonIds(g.text);
+          memoryService.saveMemory(g.text, "goal", undefined, undefined, rels);
         }
       });
     }
@@ -422,7 +481,9 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
       parsed.people.forEach((p: any) => {
         if (p.isNew) {
           const formatted = `${p.name}: ${p.description}`;
-          memoryService.saveMemory(formatted, "personal", ["people", "relationship"], "Social Landscape");
+          const rels = extractRelatedPersonIds(formatted);
+          // Always link to self if not already in rels
+          memoryService.saveMemory(formatted, "personal", ["people", "relationship"], "Social Landscape", rels);
         }
         try {
           const peopleList = socialService.getPeople() || [];
@@ -451,7 +512,8 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
         if (eve.isNew) {
           const dateStr = eve.dateOrTime ? ` (${eve.dateOrTime})` : "";
           const formatted = `${eve.title}${dateStr}: ${eve.description}`;
-          memoryService.saveMemory(formatted, "personal", ["event"], "Upcoming Events");
+          const rels = extractRelatedPersonIds(formatted);
+          memoryService.saveMemory(formatted, "personal", ["event"], "Upcoming Events", rels);
         }
       });
     }
@@ -459,7 +521,8 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
     if (parsed.habits && Array.isArray(parsed.habits)) {
       parsed.habits.forEach((habit: any) => {
         if (habit.isNew) {
-          memoryService.saveMemory(habit.text, "personal", ["habit"], "Habits");
+          const rels = extractRelatedPersonIds(habit.text);
+          memoryService.saveMemory(habit.text, "personal", ["habit"], "Habits", rels);
         }
       });
     }
@@ -473,7 +536,8 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
             insight: med.insight || `Discovered from mentor session`,
             link: ""
           });
-          memoryService.saveMemory(contentToSave, "book", med.type ? [med.type] : []);
+          const rels = extractRelatedPersonIds(contentToSave);
+          memoryService.saveMemory(contentToSave, "book", med.type ? [med.type] : [], undefined, rels);
         }
       });
     }
@@ -482,9 +546,88 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
       parsed.backstory.forEach((item: any) => {
         if (item.isNew) {
           const targetCategory = memoryService.isValidCategory(item.categoryType) ? item.categoryType : "personal";
-          memoryService.saveMemory(item.detail, targetCategory, ["backstory", "history"]);
+          const rels = extractRelatedPersonIds(item.detail);
+          memoryService.saveMemory(item.detail, targetCategory, ["backstory", "history"], undefined, rels);
         }
       });
+    }
+  },
+
+  async parseJournalEntry(content: string) {
+    try {
+      const existingMemories = memoryService.getFormattedContext();
+      const response = await fetch("/api/parse-memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          history: [{ role: "user", content }],
+          existingMemories
+        })
+      });
+
+      if (response.ok) {
+        const parsed = await response.json();
+        
+        // De-duplicate the results just like in parse-memories
+        if (parsed.goals && Array.isArray(parsed.goals)) {
+          parsed.goals = parsed.goals.map((goal: string) => {
+            const isDup = memoryService.checkIsDuplicate(goal, "goal");
+            return { text: goal, isNew: !isDup };
+          });
+        }
+
+        if (parsed.people && Array.isArray(parsed.people)) {
+          parsed.people = parsed.people.map((p: { name: string, description: string }) => {
+            const formatted = `${p.name}: ${p.description}`;
+            const isDup = memoryService.checkIsDuplicate(formatted, "personal");
+            return { ...p, isNew: !isDup };
+          });
+        }
+
+        if (parsed.events && Array.isArray(parsed.events)) {
+          parsed.events = parsed.events.map((eve: { title: string, dateOrTime?: string, description: string }) => {
+            const dateStr = eve.dateOrTime ? ` (${eve.dateOrTime})` : "";
+            const formatted = `${eve.title}${dateStr}: ${eve.description}`;
+            const isDup = memoryService.checkIsDuplicate(formatted, "personal");
+            return { ...eve, isNew: !isDup };
+          });
+        }
+
+        if (parsed.habits && Array.isArray(parsed.habits)) {
+          parsed.habits = parsed.habits.map((habit: string) => {
+            const text = habit.replace(/^(practicing|trying to build|trying to break|stopped):\s*/i, "");
+            const isDup = memoryService.checkIsDuplicate(text, "personal");
+            return { text: habit, isNew: !isDup };
+          });
+        }
+
+        if (parsed.media && Array.isArray(parsed.media)) {
+          parsed.media = parsed.media.map((med: { title: string, authorOrCreator?: string, type?: string, insight?: string }) => {
+            const contentToSave = JSON.stringify({
+              title: med.title,
+              author: med.authorOrCreator || "Unknown",
+              insight: med.insight || `Discovered from memory`,
+              link: ""
+            });
+            const isDup = memoryService.checkIsDuplicate(contentToSave, "book");
+            return { ...med, isNew: !isDup };
+          });
+        }
+
+        if (parsed.backstory && Array.isArray(parsed.backstory)) {
+          parsed.backstory = parsed.backstory.map((item: { detail: string, categoryType: string }) => {
+            const targetCategory = memoryService.isValidCategory(item.categoryType) ? item.categoryType : "personal";
+            const isDup = memoryService.checkIsDuplicate(item.detail, targetCategory);
+            return { ...item, isNew: !isDup };
+          });
+        }
+
+        return parsed;
+      }
+      return null;
+    } catch (e) {
+      console.error("Failed to parse journal entry for entities:", e);
+      return null;
     }
   },
 
@@ -506,12 +649,12 @@ Your primary goal is natural, conversational dialogue. Keep responses concise an
     The options being considered are: 
     ${options.map((o, i) => `${i + 1}. ${o}`).join("\n")}
 
-    Please provide a deep, structured analysis covering:
-    1. IMMEDIATE IMPACT: Short-term results of each path.
-    2. LONG-TERM CONSEQUENCES: How these paths ripple into the future.
-    3. GROWTH ALIGNMENT: How they match values like authenticity, resilience, and curiosity.
-    4. [CRITICAL] BIASES & FALLACIES: Identify any cognitive biases (e.g., sunk cost, status quo bias) or logical fallacies (e.g., false dichotomy, appeal to emotion) present in these options or the decision framing itself. Explain them briefly and gently.
-    5. A POWERFUL REFLECTION: One question to help me find the right choice.`;
+    Please provide a deep, structured analysis grounded in Pillar 3 (Decision Science & Mental Models) and Pathfinder's 6 Psychological Pillars, covering:
+    1. IMMEDIATE vs LONG-TERM RIPPLES (10/10/10 Rule): Short-term vs. 10-month vs. 10-year consequences for each option.
+    2. COGNITIVE BIAS & FALLACY DETECTION: Identify any System 1 emotional reactivity, Sunk Cost Fallacy, Status Quo Bias, Confirmation Bias, or False Dichotomies in these options or framing.
+    3. PRE-MORTEM INVERSION & RISK ANALYSIS: Imagine a scenario where option choice fails 6 months out—what hidden friction vectors or assumptions caused it?
+    4. EXISTENTIAL & VALUE ALIGNMENT (Regret Minimization): Which path minimizes long-term regret and aligns with core intrinsic motivation (Autonomy, Competence, Relatedness)?
+    5. A POWERFUL REFLECTION: One precise Socratic question to guide the final choice.`;
     
     return this.getAdvice(prompt);
   },

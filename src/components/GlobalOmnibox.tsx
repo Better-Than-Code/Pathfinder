@@ -75,7 +75,7 @@ export default function GlobalOmnibox({
       if (mem.content.toLowerCase().includes(lowerQuery) || (mem.tags && mem.tags.some(t => t.toLowerCase().includes(lowerQuery)))) {
         const isHabit = mem.tags?.includes("habit");
         searchResults.push({
-          id: mem.id,
+          id: `mem-${mem.id}`,
           type: isHabit ? "habit" : "memory",
           title: isHabit ? "Habit" : (mem.subCategory || mem.category.charAt(0).toUpperCase() + mem.category.slice(1)),
           subtitle: new Date(mem.createdAt).toLocaleDateString(),
@@ -90,7 +90,7 @@ export default function GlobalOmnibox({
     people.forEach(p => {
       if (p.name.toLowerCase().includes(lowerQuery) || p.context.toLowerCase().includes(lowerQuery)) {
         searchResults.push({
-          id: p.id,
+          id: `person-${p.id}`,
           type: "person",
           title: p.name,
           subtitle: `Social • ${p.tag}`,

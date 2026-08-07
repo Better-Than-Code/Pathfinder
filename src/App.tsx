@@ -17,6 +17,7 @@ import HomeTab from "./components/HomeTab";
 import GrowthTab from "./components/GrowthTab";
 import DailyCheckInOverlay from "./components/HomeWidgets/DailyCheckInOverlay";
 import GlobalOmnibox from "./components/GlobalOmnibox";
+import UpdateNotifier from "./components/UpdateNotifier";
 import { mentorService, Attachment } from "./services/mentorService";
 import { memoryService } from "./services/memoryService";
 import { AckActivity, AckTone, generateAckMessage } from "./utils/ackMessages";
@@ -33,6 +34,9 @@ export interface Message {
     query: string;
     results: { title: string; url: string; snippet: string }[];
   };
+  weights?: Record<string, number>;
+  explanation?: string;
+  groundingBooks?: string[];
 }
 
 export const AckContext = React.createContext<(activity: AckActivity, tone?: AckTone) => void>(() => {});
@@ -150,13 +154,19 @@ export default function App() {
       
       const responseText = typeof responseData === 'string' ? responseData : responseData.text;
       const searchUsed = typeof responseData === 'string' ? undefined : responseData.searchUsed;
+      const weights = typeof responseData === 'string' ? undefined : responseData.weights;
+      const explanation = typeof responseData === 'string' ? undefined : responseData.explanation;
+      const groundingBooks = typeof responseData === 'string' ? undefined : responseData.groundingBooks;
 
       setMessages(prev => [...prev, { 
         role: "mentor", 
         content: responseText || "The path is unclear. Let us try to rephrase.", 
         timestamp: Date.now(),
         resonanceCount: resonance.length, // Assume same resonance used for advice context
-        searchUsed
+        searchUsed,
+        weights,
+        explanation,
+        groundingBooks
       }]);
     } catch (error: any) {
       let errorMessage = error instanceof Error ? error.message : "Our connection is momentarily shadowed. Please try again.";
@@ -209,6 +219,7 @@ export default function App() {
   return (
     <AckContext.Provider value={triggerAck}>
     <TooltipProvider>
+      <UpdateNotifier />
       <div className="min-h-screen flex flex-col bg-natural-bg font-sans selection:bg-natural-sage/20 text-natural-text pb-32">
         <GlobalOmnibox 
           isOpen={isOmniboxOpen} 
@@ -370,7 +381,11 @@ export default function App() {
               </motion.div>
             )}
 
-            {activeTab === "growth" && <GrowthTab />}
+            {activeTab === "growth" && (
+              <motion.div key="growth" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <GrowthTab />
+              </motion.div>
+            )}
           </AnimatePresence>
         </div>
       </main>

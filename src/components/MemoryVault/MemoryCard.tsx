@@ -1,9 +1,9 @@
 import React from "react";
-import { Ghost, Eye, Loader2, Sparkles, Edit2, Trash2, Bookmark, Tag as TagIcon, Link as LinkIcon, Coffee, Flame, TrendingUp, Ban } from "lucide-react";
+import { Ghost, Eye, Loader2, Sparkles, Edit2, Trash2, Bookmark, Tag as TagIcon, Link as LinkIcon, Coffee, Flame, TrendingUp, Ban, User, Briefcase, MapPin, Award, Compass, Clock, BookOpen, Users, Target, Activity, Heart, Quote, Brain } from "lucide-react";
 import { Tooltip } from "../Tooltip";
-import { Memory } from "../../services/memoryService";
+import { Memory, memoryService } from "../../services/memoryService";
 import { getMoodById } from "../../constants";
-import { parseHabitText } from '../../utils/memoryParsing';
+import { parseHabitText, parseProfileMemory } from '../../utils/memoryParsing';
 
 export interface MemoryCardProps {
   memo: Memory;
@@ -25,6 +25,8 @@ export interface MemoryCardProps {
   setConfirmDeleteId: (id: string | null) => void;
   handleUpdate: () => void;
   setEditingId: (id: string | null) => void;
+  onNavigateToEntity?: (id: string, type: "person" | "memory", label: string) => void;
+  isHighlighted?: boolean;
 }
 
 export default function MemoryCard({
@@ -46,10 +48,21 @@ export default function MemoryCard({
   handleDelete,
   setConfirmDeleteId,
   handleUpdate,
-  setEditingId
+  setEditingId,
+  onNavigateToEntity,
+  isHighlighted
 }: MemoryCardProps) {
   return (
-    <div className={`group relative p-4 rounded-xl transition-all ${memo.isForgotten ? "bg-natural-sub/10 opacity-70" : "hover:bg-natural-sub/5"}`}>
+    <div 
+      id={`memo-card-${memo.id}`}
+      className={`group relative p-4 rounded-xl transition-all duration-700 ${
+        isHighlighted 
+          ? "bg-natural-sage/15 ring-1 ring-natural-sage shadow-md scale-[1.01] duration-300" 
+          : memo.isForgotten 
+            ? "bg-natural-sub/10 opacity-70" 
+            : "hover:bg-natural-sub/5"
+      }`}
+    >
       {memo.imageUrl && (
         <img src={memo.imageUrl} alt="Memory reflection" className="w-full h-48 object-cover rounded-lg mb-4 shadow-sm" />
       )}
@@ -262,11 +275,210 @@ export default function MemoryCard({
             </div>
           );
         })()
+      ) : (memo.category === "personal" && (memo.subCategory === "Profile" || (memo.content.includes("Age:") && memo.content.includes("Profession:") && !memo.tags?.includes("habit")))) ? (
+        (() => {
+          const profile = parseProfileMemory(memo.content);
+          const hasDemos = profile.age || profile.profession || profile.location || profile.personalityType;
+          const hasRhythms = profile.sleepHabits || profile.dietaryPreferences || profile.energyCycles;
+          const hasVision = profile.missionStatement || profile.visionShort || profile.visionLong || profile.coreValues;
+          const hasFamily = profile.spouseName || (profile.childrenList && profile.childrenList.length > 0);
+          
+          return (
+            <div className="font-sans space-y-5 pt-1 text-natural-text">
+              {/* Demographics inline bullet-spaced bar */}
+              {hasDemos && (
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-natural-heading font-medium tracking-wide border-b border-natural-border/10 pb-2.5">
+                  {profile.age && (
+                    <span>Age {profile.age}</span>
+                  )}
+                  {profile.profession && (
+                    <>
+                      <span className="text-natural-muted font-normal">•</span>
+                      <span>{profile.profession}</span>
+                    </>
+                  )}
+                  {profile.location && (
+                    <>
+                      <span className="text-natural-muted font-normal">•</span>
+                      <span>{profile.location}</span>
+                    </>
+                  )}
+                  {profile.personalityType && (
+                    <>
+                      <span className="text-natural-muted font-normal">•</span>
+                      <span className="text-natural-sage font-semibold uppercase">{profile.personalityType}</span>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Mission Statement: Clean centered or indented italic block */}
+              {profile.missionStatement && (
+                <div className="py-2 italic text-[13px] leading-relaxed text-natural-heading/90 font-serif">
+                  "{profile.missionStatement}"
+                </div>
+              )}
+
+              {/* Near-Term and Long-Term Horizons */}
+              {(profile.visionShort || profile.visionLong) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                  {profile.visionShort && (
+                    <div className="space-y-1">
+                      <span className="text-[8px] uppercase tracking-wider font-extrabold text-natural-sage flex items-center gap-1">
+                        <Target size={10} /> Horizons
+                      </span>
+                      <p className="text-[11px] leading-relaxed font-serif text-natural-text">{profile.visionShort}</p>
+                    </div>
+                  )}
+                  {profile.visionLong && (
+                    <div className="space-y-1">
+                      <span className="text-[8px] uppercase tracking-wider font-extrabold text-natural-clay flex items-center gap-1">
+                        <Compass size={10} /> Visions
+                      </span>
+                      <p className="text-[11px] leading-relaxed font-serif text-natural-text">{profile.visionLong}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Core Convictions */}
+              {profile.coreValues && (
+                <div className="space-y-1">
+                  <span className="text-[8px] uppercase tracking-wider font-bold text-natural-muted block">Core Convictions</span>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {profile.coreValues.split(/[,,|;\n]/).map((v: string) => v.trim()).filter(Boolean).map((val: string, idx: number) => (
+                      <span key={idx} className="text-[9px] px-2 py-0.5 bg-natural-sub/40 text-natural-heading rounded font-medium">
+                        {val}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Active Roles */}
+              {profile.roles && profile.roles.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[8px] uppercase tracking-wider font-bold text-natural-muted block">Active Roles</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    {profile.roles.map((role: any, idx: number) => (
+                      <div key={idx} className="flex items-start gap-1.5">
+                        <Award size={10} className="text-natural-sage/70 mt-1 shrink-0" />
+                        <div>
+                          <strong className="text-natural-heading font-semibold">{role.roleName}</strong>
+                          {role.roleStrength && <span className="text-natural-muted font-normal text-[10px] ml-1.5">— {role.roleStrength}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Biological Anchors */}
+              {hasRhythms && (
+                <div className="space-y-1.5 pt-1">
+                  <span className="text-[8px] uppercase tracking-wider font-bold text-natural-muted block">Biological Rhythms</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[10px]">
+                    {profile.sleepHabits && (
+                      <div className="space-y-0.5">
+                        <span className="text-[7px] uppercase tracking-widest font-bold text-natural-muted block">Sleep</span>
+                        <p className="text-natural-heading font-medium leading-relaxed">{profile.sleepHabits}</p>
+                      </div>
+                    )}
+                    {profile.dietaryPreferences && (
+                      <div className="space-y-0.5">
+                        <span className="text-[7px] uppercase tracking-widest font-bold text-natural-muted block">Nutrition</span>
+                        <p className="text-natural-heading font-medium leading-relaxed">{profile.dietaryPreferences}</p>
+                      </div>
+                    )}
+                    {profile.energyCycles && (
+                      <div className="space-y-0.5">
+                        <span className="text-[7px] uppercase tracking-widest font-bold text-natural-muted block">Energy</span>
+                        <p className="text-natural-heading font-medium leading-relaxed">{profile.energyCycles}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Family Matrix (Spouse, Children) */}
+              {hasFamily && (
+                <div className="space-y-1 text-[11px] pt-1">
+                  <span className="text-[8px] uppercase tracking-wider font-bold text-natural-muted block">Family Relationships</span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    {profile.spouseName && (
+                      <div>
+                        <span className="text-natural-muted font-medium text-[10px] mr-1">Partner</span>
+                        <span className="text-natural-heading font-semibold">{profile.spouseName} ({profile.spouseRole || "Spouse"})</span>
+                      </div>
+                    )}
+                    {profile.childrenList && profile.childrenList.length > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-natural-muted font-medium text-[10px]">Children</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {profile.childrenList.map((child: any, idx: number) => (
+                            <span key={idx} className="bg-natural-sub/30 text-natural-heading px-1.5 py-0.5 rounded text-[10px] font-medium">
+                              {child.name}{child.age ? ` (${child.age})` : ""}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Roots & Early Life */}
+              {profile.earlyLife && (
+                <div className="space-y-1 pt-1">
+                  <span className="text-[8px] uppercase tracking-wider font-bold text-natural-muted block">Roots & Early Life</span>
+                  <p className="text-[11.5px] leading-relaxed text-natural-text italic font-serif">
+                    {profile.earlyLife}
+                  </p>
+                </div>
+              )}
+            </div>
+          );
+        })()
       ) : (
         <div className="text-sm text-natural-text leading-relaxed whitespace-pre-wrap pl-2 mb-2">
           {memo.content}
         </div>
       )}
+
+      {/* Associative Navigational Rails (Dynamic & Self-Healing Connections) */}
+      {(() => {
+        const related = memoryService.getRelatedEntities(memo);
+        if (related.length === 0) return null;
+        return (
+          <div className="mt-4 pt-3 border-t border-natural-border/10 flex flex-col gap-1.5 pl-2">
+            <span className="text-[7.5px] uppercase tracking-widest font-black text-natural-muted flex items-center gap-1">
+              <Brain size={8} className="text-natural-sage" /> Connected Cognitive Links
+            </span>
+            <div className="flex flex-wrap gap-1.5 mt-0.5">
+              {related.map((link) => {
+                const isPerson = link.type === "person";
+                return (
+                  <button
+                    key={link.id}
+                    onClick={() => onNavigateToEntity?.(link.id, link.type, link.label)}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-natural-sub/30 hover:bg-natural-sage/10 text-natural-text hover:text-natural-sage transition-all text-left group/link cursor-pointer border border-transparent hover:border-natural-sage/15"
+                  >
+                    {isPerson ? <User size={9} className="text-natural-clay/70" /> : <Brain size={9} className="text-natural-sage/70 shrink-0" />}
+                    <div className="flex flex-col">
+                      <span className="text-[9.5px] font-medium leading-tight">{link.label}</span>
+                      {link.categoryLabel && (
+                        <span className="text-[7.5px] text-natural-muted/70 group-hover/link:text-natural-sage/70 leading-normal mt-0.5">
+                          {link.categoryLabel}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

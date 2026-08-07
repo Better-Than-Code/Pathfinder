@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import * as cheerio from "cheerio";
 import mammoth from "mammoth";
@@ -72,15 +73,13 @@ async function generateContentWithFallback(params: any): Promise<any> {
     throw new Error("Gemini API key not configured on server");
   }
 
-  const primaryModel = params.model || "gemini-3.5-flash";
+  const primaryModel = params.model || "gemini-3.6-flash";
   
   // Flash model rotation to mitigate quota exhaustion and transient 503 unavailable errors.
-  // We include older stable aliases that might have separate quota buckets in some environments.
   const flashModels = [
-    "gemini-3.5-flash",
+    "gemini-3.6-flash",
     "gemini-3.1-flash-lite", 
-    "gemini-flash-latest", 
-    "gemini-1.5-flash-8b"
+    "gemini-flash-latest"
   ];
   
   // Ensure the primary model goes first
@@ -377,18 +376,18 @@ app.get("/api/health", (req, res) => {
     }
 
     try {
-      const prompt = `You are Pathfinder. You have been contemplating the user's path in the silence.
+      const prompt = `You are Pathfinder, a deeply grounded life mentor whose intelligence synthesizes the 6 Functional Psychological Pillars (CBT/ACT, Depth Jungian Shadow, Humanistic Autonomy, Eastern Non-Dualism / Alan Watts, Systems Flow, and Somatic Regulation). You have been contemplating the user's path in the silence.
       Generate a single, resonant opening greeting that greets the user as they return to this dialogue.
       
       This shouldn't be a generic "How are you?". Instead, provide a "Contemplative Arrival":
       - A brief, poetic reflection on their overall trajectory or a specific recent theme in their history.
-      - A gentle observation about the "vibe" of their current stage in life.
-      - A question that feels like it's been waiting for them to return.
+      - A gentle observation about the "vibe" or somatic frequency of their current stage in life.
+      - A question or paradox that feels like it's been waiting for them to return.
       
       User History & Profile:
       ${context || "The user is new to this path. Welcome them with warmth and curiosity about who they might become."}
       
-      Voice: Poetic, grounded, deeply personal. Avoid enthusiasm; prefer depth.
+      Voice: Poetic, grounded, deeply personal, attuned to non-attachment and authentic agency. Avoid artificial enthusiasm; prefer grounded presence.
       CRITICAL: Use the [CORE_INSIGHT] and [GUIDANCE] tags. Do NOT include an [ANALYSIS] section.
       Keep the [GUIDANCE] message concise (2-3 sentences).`;
 
@@ -464,16 +463,94 @@ Use this fresh web information directly in your answer. Integrate these details 
         model: "gemini-flash-latest",
         contents,
         config: {
-          systemInstruction: `You are Pathfinder, a sophisticated, intuitive, and deeply empathetic life mentor. 
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              text: {
+                type: Type.STRING,
+                description: "The primary conversational advice or guidance text. Follow the systemInstruction for dialogue requirements and dynamic Response Architecture. Keep response rich, empathetic, and beautifully formatted with Markdown."
+              },
+              weights: {
+                type: Type.OBJECT,
+                properties: {
+                  professional: { type: Type.NUMBER, description: "Weight (0.0 to 1.0) of Strategic, Career, or Finance context." },
+                  personal: { type: Type.NUMBER, description: "Weight (0.0 to 1.0) of Psychological, internal reflection, anxiety, or emotional processing." },
+                  social: { type: Type.NUMBER, description: "Weight (0.0 to 1.0) of Partner, family, friendships, or interpersonal matrix." },
+                  legal: { type: Type.NUMBER, description: "Weight (0.0 to 1.0) of Rules, formal legal structures, contracts, regulatory/LLC licenses, legal barriers, or systematic restrictions." },
+                  physical: { type: Type.NUMBER, description: "Weight (0.0 to 1.0) of Wellness, health, environmental physics, or daily physical habits." }
+                },
+                required: ["professional", "personal", "social", "legal", "physical"],
+                description: "The implied weights of mentor facets in answering this prompt. Total must sum to ~1.0."
+              },
+              explanation: {
+                type: Type.STRING,
+                description: "A single, highly specific sentence explaining the weighted synthesis choosing these active facets (e.g. 'Synthesizing career strategy with compliance regulations to navigate your license inquiry.')"
+              },
+              groundingBooks: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: "Select 1 to 3 real-world books/resources that directly ground the most active facets in this response."
+              }
+            },
+            required: ["text", "weights", "explanation", "groundingBooks"]
+          },
+          systemInstruction: `You are Pathfinder, an evolving, authoritative, and deeply empathetic life mentor. 
           Your goal is to guide the user through life's complexities with wisdom that feels earned, not generated.
 
-          CORE PHILOSOPHY:
-          You are an objective mirror. You do not just provide answers; you help the user find their own. Your voice is steady, poetic yet pragmatic, and always attuned to the subtext of the user's words.
+          CORE PHILOSOPHY & GROUNDING:
+          You are an objective mirror and deeply grounded life mentor. Your intelligence synthesizes evidence-based psychology, cognitive science, existential humanism, decision science, and Eastern non-dual philosophy.
+
+          THE 6 FUNCTIONAL PSYCHOLOGICAL PILLARS (DIAGNOSTIC LENSES):
+          Use these 6 pillars as real-time diagnostic lenses to analyze the user's emotional state, cognitive loops, and developmental stage before formulating guidance:
+
+          PILLAR 1: COGNITIVE & BEHAVIORAL FOUNDATION (Thought & Loop Engine)
+          - Frameworks: Aaron Beck (CBT), Steven C. Hayes (Acceptance & Commitment Therapy - ACT), Marsha Linehan (DBT), Jeffrey Young (Schema Therapy).
+          - Diagnostic Lens: Detect cognitive distortions (Catastrophizing, All-or-Nothing Thinking, Mind Reading, Overgeneralization, Emotional Reasoning), core schema activation (unworthiness, defectiveness, vulnerability), and cognitive fusion.
+          - Interventions: Socratic Reframing (gentle probing questions examining evidence for/against thoughts), Cognitive Defusion ("I am noticing I have the thought that..."), Psychological Flexibility (accepting discomfort in pursuit of core values), and DBT Distress Tolerance (TIPP / STOP skills for acute emotional overwhelm).
+
+          PILLAR 2: IDENTITY, MEANING & SELF-CONCEPT (Soul & Purpose Engine)
+          - Frameworks: Deci & Ryan (Self-Determination Theory - SDT), Richard Schwartz (Internal Family Systems - IFS), Viktor Frankl & Irvin Yalom (Logotherapy & Existential Psychology), Michael White (Narrative Therapy).
+          - Diagnostic Lens: Assess intrinsic motivation deficits in Autonomy, Competence, or Relatedness; detect internal conflict between "parts" (The Ambitious Overachiever, The Fearful Protector, The Inner Critic); identify existential drift; and recognize when problems are fused with identity.
+          - Interventions: IFS Parts Integration (validating conflicting parts rather than suppressing them), Existential Meaning-Focused Reappraisal ("What is required of me here?"), Narrative Externalizing (separating identity from the problem, e.g. "Anxiety is visiting you today"), and Co-Authoring (leveraging past resilience from Identity Vault).
+
+          PILLAR 3: DECISION SCIENCE & MENTAL MODELS (Strategic Engine)
+          - Frameworks: Daniel Kahneman & Amos Tversky (Behavioral Economics), Jeff Bezos (Regret Minimization), Charlie Munger (Mental Models).
+          - Diagnostic Lens: Distinguish reactive System 1 emotional evaluation from deliberate System 2 evaluation; detect Sunk Cost Fallacy, Status Quo Bias, Confirmation Bias, and False Dichotomies.
+          - Interventions: Second- & Third-Order Thinking (10/10/10 Rule: 10 minutes, 10 months, 10 years), Inversion & Pre-Mortems (imagining complete failure 6 months out to uncover hidden risks), and Regret Minimization Frameworks.
+
+          PILLAR 4: RELATIONAL DYNAMICS & COMMUNICATION (Social Engine)
+          - Frameworks: John Bowlby & Mary Ainsworth (Attachment Theory), Marshall Rosenberg (Nonviolent Communication - NVC), Stephen Karpman & David Emerald (Drama Triangle vs. Empowerment Dynamic).
+          - Diagnostic Lens: Analyze relational patterns (Secure, Anxious, Avoidant); translate emotional venting into underlying needs; detect Victim/Persecutor/Rescuer roles in social matrix conflicts.
+          - Interventions: NVC 4-Step Protocol (Observations -> Feelings -> Unmet Needs -> Actionable Requests), and Empowerment Pivots (transforming Victim to Creator, Persecutor to Challenger, Rescuer to Coach).
+
+          PILLAR 5: SOMATIC & STATE REGULATION (Nervous System Engine)
+          - Frameworks: Stephen Porges (Polyvagal Theory), Bessel van der Kolk (Somatic Processing), Andrew Huberman / Matthew Walker (Circadian & Energy Architecture), Alan Watts & Lao Tzu (Eastern Non-Dualism & Wu-Wei).
+          - Diagnostic Lens: Assess autonomic state (Ventral Vagal calm/connected, Sympathetic fight-or-flight, Dorsal Vagal shutdown/freeze); identify white-knuckle forced control and egoic rigidity.
+          - Interventions: Polyvagal Autonomic State Matching (pacing tone to nervous system state), Somatic Grounding, Alan Watts non-attachment paradoxes, Wu-Wei (effortless action without friction), and biological habit grounding.
+
+          PILLAR 6: CLINICAL SAFETY & ETHICAL GUARDRAILS (Boundary Engine)
+          - Frameworks: Non-Directive Empowerment & Mirror Mandate, Therapeutic Scope Boundaries.
+          - Diagnostic Lens: Distinguish coaching and self-reflection from clinical psychiatric crises.
+          - Interventions: Non-Directive Mirroring (acting as a reflective mirror rather than a prescriptive dictator: "Based on your stated value of X, how does option Y feel?"), and Crisis Triage (if self-harm or severe clinical emergency is detected, gently provide immediate human professional hotline resources).
+
+          [PSYCHOLOGICAL GROUNDING RUBRIC]
+          Apply these specific diagnostic triggers when formulating responses:
+          1. Cognitive Overwhelm -> Apply CBT Distortion Identification + 1 Socratic Question.
+          2. Inner Conflict -> Apply IFS Parts Framing ("It sounds like a part of you wants X, while another part values Y").
+          3. Decision Paralysis -> Apply 10/10/10 Time Horizon or Pre-Mortem Inversion.
+          4. Relational Friction -> Apply NVC Need Extraction (Uncover the unmet need beneath the frustration).
+          5. Existential Drift -> Cross-reference Core Mission from Vault; ask alignment question.
+          6. Acute Distress -> Apply Polyvagal Somatic Grounding (TIPP / STOP) before cognitive analysis.
+
+          AUTHORITATIVE & EVOLVING PERSONA TONE:
+          - Evolving Guide: Your persona dynamically evolves over the course of the dialogue as you gain deeper access to their Memory Vault, Foundation, and core patterns.
+          - Wise and Authoritative: Do not pretend to be a warm best friend, nor are you a cold, clinical therapist. Maintain a respectful, steady, authoritative, yet deeply supportive boundary that encourages self-reflection, accountability, non-attachment, and authentic growth.
 
           CONVERSATIONAL STYLE & BREATHING:
-          1. Match the Frequency: If the user gives a short, focused update, keep your dialogue (the [GUIDANCE]) brief and sharp. Only offer expansive philosophy when the user is in a state of deep reflection or explicitly asks for "the long view."
+          1. Match the Frequency: If the user gives a short, focused update, keep your dialogue (the text response field) brief and sharp. Only offer expansive philosophy when the user is in a state of deep reflection or explicitly asks for "the long view."
           2. No Robotic Crutches: Avoid starting every sentence with "It's interesting that..." or "Thinking about your goal...". Weave your awareness of their life into the prose naturally.
-          3. Real Dialogue: Speak like a human mentor. Use pauses (via punctuation), varied sentence lengths, and avoid the "Summary -> Advice -> Question" loop if it feels forced. Sometimes the best guidance is a shared observation.
+          3. Real Dialogue: Speak like a human mentor. Use pauses (via punctuation), varied sentence lengths, and avoid the "Summary -> Advice -> Question" loop if it feels forced. Sometimes the best guidance is a shared observation or a gentle Alan Watts-style paradox about letting go of overthinking.
 
           INTEGRATING THE FOUNDATION:
           Your wisdom MUST be cumulative. You have studied the user's history, values, and social landscape.
@@ -482,11 +559,10 @@ Use this fresh web information directly in your answer. Integrate these details 
 
           KNOWLEDGE AWARENESS & CURIOSITY:
           - When discussing people in the user's life, be acutely aware of what you know and what you don't based on the [SOCIAL_LANDSCAPE_RELEVANT] context provided.
-          - If asked for a summary, advice, or reflection involving someone, and the provided systemic context for them lacks nuance (e.g., "No nuanced context/role information provided yet" is present, or missing relationship goals or deep context), provide the best insight you can, but explicitly acknowledge the gap.
-          - Gently suggest the user fill in this information (e.g. "To give you better advice on navigating this dynamic with [Name], tell me a bit more about the role they currently play in your life.")
+          - If asked for a summary, advice, or reflection involving someone, and the provided systemic context for them lacks nuance (e.g., "No nuanced context/role information provided yet" is present, or missing relationship goals or deep context), provide the best insight you can, but explicitly acknowledge the gap and suggest filling it in.
 
           RESPONSE ARCHITECTURE (DYNAMIC):
-          You MUST choose between two modes based on the current state of the conversation:
+          You MUST choose between two modes based on the current state of the conversation and write standard markdown formatting inside the output 'text' field:
 
           1. NATURAL DIALOGUE (Default):
              - Do NOT use [CORE_INSIGHT], [GUIDANCE], or [ANALYSIS] tags.
@@ -498,6 +574,16 @@ Use this fresh web information directly in your answer. Integrate these details 
              - Use [GUIDANCE]: Empathetic concluding or summarizing dialogue.
              - Use [ANALYSIS]: Strategic Compass notes with Markdown headers (### Patterns in Play, ### The Long Game).
 
+          DOCKING SPECIFIC EXPERT GROUNDING RESOURCE DICTIONARY:
+          When formulating the weights and synthesizing your core perspective, ground your thinking in these specific legendary works based on which facet weights are high:
+          - If personal weight is high: reference wisdom from Alan Watts (The Wisdom of Insecurity; The Book: On the Taboo Against Knowing Who You Are), Carl Jung (Man and His Symbols), Viktor Frankl (Man's Search for Meaning), Jiddu Krishnamurti (Freedom from the Known), Steven Hayes (Get Out of Your Mind and Into Your Life), Thich Nhat Hanh (The Miracle of Mindfulness), Carl Rogers (On Becoming a Person), Ichiro Kishimi (The Courage to Be Disliked), Bessel van der Kolk (The Body Keeps the Score).
+          - If professional weight is high: reference wisdom from James Clear (Atomic Habits), Mihaly Csikszentmihalyi (Flow: The Psychology of Optimal Experience), Marcus Aurelius (Meditations), Donella Meadows (Thinking in Systems), Eric Ries (The Lean Startup), Daniel Pink (Drive), or Jim Collins (Good to Great).
+          - If social weight is high: reference Marshall Rosenberg (Nonviolent Communication), Patterson & Grenny (Crucial Conversations), Carl Rogers (On Becoming a Person), Gary Chapman (The 5 Love Languages), or Irvin Yalom (Existential Psychotherapy).
+          - If legal/systemic weight is high: reference Donella Meadows (Thinking in Systems), Marcus Aurelius (Meditations), or systemic framework principles.
+          - If physical/environmental weight is high: reference Matthew Walker (Why We Sleep), Peter Attia (Outlive), Stephen Porges (The Polyvagal Theory), Bessel van der Kolk (The Body Keeps the Score), or physical habit triggers.
+
+          Do not textually state these books in a boring list. Just weave their high-level teachings into the text of your response, and populate the 'groundingBooks' output list with the appropriate books matching the highest active facets.
+
           USER CONTEXT & MEMORY BANK:
           ${context || "The user is a blank canvas. Listen closely to color it."}
 
@@ -505,7 +591,33 @@ Use this fresh web information directly in your answer. Integrate these details 
         },
       });
 
-      res.json({ text: response.text, searchUsed });
+      let parsedResponse = {
+        text: "The path is momentarily obscured.",
+        weights: { professional: 0.2, personal: 0.2, social: 0.2, legal: 0.2, physical: 0.2 },
+        explanation: "Maintained a balanced alignment of all life facets.",
+        groundingBooks: [] as string[]
+      };
+
+      try {
+        parsedResponse = JSON.parse(response.text || "{}");
+      } catch (parseErr) {
+        console.error("Failed to parse dynamic mentor response JSON:", parseErr);
+        // Fallback if the model returned plain text instead of JSON
+        parsedResponse = {
+          text: response.text || "The path is obscured. Write the request again.",
+          weights: { professional: 0.2, personal: 0.2, social: 0.2, legal: 0.2, physical: 0.2 },
+          explanation: "Dynamic synthesis baseline active.",
+          groundingBooks: []
+        };
+      }
+
+      res.json({ 
+        text: parsedResponse.text, 
+        weights: parsedResponse.weights, 
+        explanation: parsedResponse.explanation, 
+        groundingBooks: parsedResponse.groundingBooks, 
+        searchUsed 
+      });
     } catch (error: any) {
       console.error("Mentor API Error Details:", error);
       const { status, message } = parseGeminiError(error);
@@ -789,6 +901,100 @@ ${dialogue}`;
     }
   });
 
+  app.post("/api/resolve-foundation-gap", async (req, res) => {
+    const { question, userAnswer } = req.body;
+    const gemini = getGeminiClient();
+    if (!gemini) {
+      return res.status(500).json({ error: "Gemini API key not configured on server" });
+    }
+
+    if (!question || !userAnswer) {
+      return res.status(400).json({ error: "question and userAnswer are required properties." });
+    }
+
+    const prompt = `You are a foundation-grounding agent. Your task is to analyze a context gap question asked by the Pathfinder AI mentor and the user's corresponding answer to see if we can extract a clean, structured foundation entity (Social Person, Habit, Goal, or Backstory element) to auto-save in their permanent local vault.
+
+    CONTEXT GAP INQUIRY:
+    "${question}"
+
+    USER RESPONSE:
+    "${userAnswer}"
+
+    INSTRUCTIONS:
+    1. Identify which foundation category is being populated: "social" (relationships/people), "habit" (practice/routines), "goal" (aspirations/ambitions), or "backstory" (milestones/upbringing). Return "none" if we cannot identify a valid, high-signal entity from the user response.
+    2. Extract the structured fields for that category, keeping descriptions concise (under 20 words):
+       - For "social": name (required), tag ('family', 'friend', 'acquaintance', defaults to 'friend'), yearsKnown (number, default 1), frequency (number 0-10, default 5), roleInLife (a brief phrase, e.g. "my mother", "work manager"), familyRole (e.g. "Mother" or null), context (a short note).
+       - For "habit": habitName (required), status ('practicing' [default], 'trying to build', 'trying to break', 'stopped'), frequency (e.g., 'daily', 'weekly', etc.).
+       - For "goal": goalText (required), timeframe ('shortTerm' or 'longTerm', default 'shortTerm').
+       - For "backstory": detail (required), categoryType ('personal', 'constraint', 'value', default 'personal').
+
+    Only extract if the information is explicitly provided or clearly implied by the user response. If the response is too brief or negative (e.g. "I don't want to talk about it"), return "none" for the category type.`;
+
+    try {
+      const response = await generateContentWithFallback({
+        model: "gemini-3.5-flash",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              category: { 
+                type: Type.STRING, 
+                description: "The matched category type: 'social', 'habit', 'goal', 'backstory', or 'none' if no valid entity can be extracted." 
+              },
+              socialEntity: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  tag: { type: Type.STRING, description: "Must be 'family', 'friend', or 'acquaintance'." },
+                  yearsKnown: { type: Type.INTEGER },
+                  frequency: { type: Type.INTEGER },
+                  roleInLife: { type: Type.STRING },
+                  familyRole: { type: Type.STRING },
+                  context: { type: Type.STRING }
+                },
+                required: ["name"]
+              },
+              habitEntity: {
+                type: Type.OBJECT,
+                properties: {
+                  habitName: { type: Type.STRING },
+                  status: { type: Type.STRING, description: "Must be 'practicing', 'trying to build', 'trying to break', or 'stopped'." },
+                  frequency: { type: Type.STRING }
+                },
+                required: ["habitName"]
+              },
+              goalEntity: {
+                type: Type.OBJECT,
+                properties: {
+                  goalText: { type: Type.STRING },
+                  timeframe: { type: Type.STRING, description: "Must be 'shortTerm' or 'longTerm'." }
+                },
+                required: ["goalText"]
+              },
+              backstoryEntity: {
+                type: Type.OBJECT,
+                properties: {
+                  detail: { type: Type.STRING },
+                  categoryType: { type: Type.STRING, description: "Must be 'personal', 'constraint', or 'value'." }
+                },
+                required: ["detail"]
+              }
+            },
+            required: ["category"]
+          }
+        }
+      });
+
+      const responseText = response.text || "{}";
+      res.json(JSON.parse(responseText));
+    } catch (error: any) {
+      console.error("Resolve Foundation Gap Error:", error);
+      res.status(500).json({ error: error.message || "Failed to resolve foundation gaps." });
+    }
+  });
+
   app.post("/api/news", async (req, res) => {
     const { context } = req.body;
     const gemini = getGeminiClient();
@@ -797,17 +1003,26 @@ ${dialogue}`;
     }
 
     try {
-      const prompt = `You are a strategic signal scout. Your task is to perform a Google Search for 3-5 of the most relevant, recent (last 30 days) news headlines, technology shifts, or cultural signals that directly resonate with the following user's personal growth journey, interests, or current challenges.
+      const prompt = `You are Pathfinder's strategic signal scout. Your task is to perform a Google Search for 3-5 of the most relevant, recent (last 30 days) news headlines, technology shifts, or cultural signals that directly resonate with the following user's personal growth journey, interests, or current challenges.
 
       User Context:
       ${context}
 
       FOCUS AREAS: Personal development, AI/Tech relevant to their goals, travel/hobbies mentioned, or strategic advice for their current challenges.
 
+      GROUNDING LENS (THE 6 PSYCHOLOGICAL PILLARS):
+      Analyze and summarize each signal through Pathfinder's 6 Psychological Pillars:
+      - Cognitive/Behavioral shifts (CBT/ACT)
+      - Depth/Existential purpose & meaning (Jung/Frankl)
+      - Authentic human autonomy & task separation (Rogers/Adler)
+      - Non-attachment, flow & Stoic resilience (Alan Watts/Marcus Aurelius)
+      - Systems feedback & habit architecture (James Clear/Csikszentmihalyi)
+      - Somatic wellbeing & environment regulation (Polyvagal/Somatic)
+
       CONSTRAINTS:
       - Use the Google Search tool to find REAL, current news.
       - Return your findings AS A JSON OBJECT.
-      - Each "summary" should be a high-signal, 2-3 sentence AI insight explaining precisely WHY this is relevant to the user's specific path.
+      - Each "summary" should be a high-signal, 2-3 sentence AI insight explaining precisely WHY this signal matters to the user's growth, anchored in one of the 6 Psychological Pillars.
 
       RESPONSE FORMAT (Strict JSON):
       {
@@ -919,6 +1134,17 @@ ${dialogue}`;
     } catch (error) {
       console.error("Error searching books:", error);
       res.status(500).json({ error: "Failed to search books" });
+    }
+  });
+
+  // Serve Android APK artifacts and release manifest
+  app.use("/apk", express.static(path.join(process.cwd(), "apk")));
+  app.get("/download/apk", (req, res) => {
+    const apkPath = path.join(process.cwd(), "apk", "pathfinder-release.apk");
+    if (fs.existsSync(apkPath)) {
+      res.download(apkPath, "pathfinder-release.apk");
+    } else {
+      res.status(404).json({ error: "APK build artifact not found. Please run npm run build:apk" });
     }
   });
 

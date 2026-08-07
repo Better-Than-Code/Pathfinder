@@ -48,12 +48,12 @@ export default function SocialTab({
     <div className="max-w-4xl mx-auto space-y-6 md:space-y-12 animate-fade-in">
       <section className="space-y-4 md:space-y-6">
         <div className="flex justify-between items-center group px-1">
-          <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">The Social Tapestry</h3>
+          <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Primary Connections</h3>
           <button 
             onClick={() => setIsEditingRelationships(!isEditingRelationships)}
             className="text-[10px] font-black uppercase text-natural-clay transition-opacity flex items-center gap-1"
           >
-            {isEditingRelationships ? <X size={12}/> : <Pencil size={12} />} {isEditingRelationships ? "Cancel" : "Refine Tapestry"}
+            {isEditingRelationships ? <X size={12}/> : <Pencil size={12} />} {isEditingRelationships ? "Cancel" : "Refine Connections"}
           </button> 
         </div>
 
@@ -119,7 +119,7 @@ export default function SocialTab({
               <div className="space-y-6">
                 <div className="flex items-center gap-2">
                   <Users size={14} className="text-natural-clay" />
-                  <label className="text-[8px] uppercase tracking-[0.2em] font-black text-natural-muted font-mono">Legacy (Children)</label>
+                  <label className="text-[8px] uppercase tracking-[0.2em] font-black text-natural-muted font-mono">Legacy & Children</label>
                 </div>
                 {isEditingRelationships ? (
                   <div className="space-y-4">
@@ -130,7 +130,7 @@ export default function SocialTab({
                         checked={demographics.hasChildren}
                         onChange={e => setDemographics(prev => ({ ...prev, hasChildren: e.target.checked }))}
                       />
-                      <span className="text-[10px] uppercase font-black text-natural-muted">Has Descendants</span>
+                      <span className="text-[10px] uppercase font-black text-natural-muted">Has Children</span>
                     </label>
                     {demographics.hasChildren && (
                       <div className="space-y-3">
@@ -152,7 +152,7 @@ export default function SocialTab({
                             <button 
                               onClick={() => removeChild(idx)} 
                               className="text-red-400 p-2 hover:bg-red-50 rounded-lg transition-colors flex-none"
-                              title="Delete offspring record"
+                              title="Delete child record"
                             >
                               <Trash2 size={12} />
                             </button>
@@ -162,7 +162,7 @@ export default function SocialTab({
                           onClick={addChild} 
                           className="text-[9px] font-black text-natural-clay flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity"
                         >
-                          <Plus size={10} /> Add Descendant
+                          <Plus size={10} /> Add Child
                         </button>
                       </div>
                     )}
@@ -170,7 +170,7 @@ export default function SocialTab({
                 ) : (
                   <div className="space-y-2">
                     <p className="text-xl serif text-natural-heading">
-                      {demographics.hasChildren ? `${childrenList.length} Descendant${childrenList.length === 1 ? '' : 's'}` : "No descendants"}
+                      {demographics.hasChildren ? `${childrenList.length} Child${childrenList.length === 1 ? '' : 'ren'}` : "No children"}
                     </p>
                     {demographics.hasChildren && childrenList.length > 0 && (
                       <ul className="space-y-1.5 pl-1">
@@ -194,7 +194,7 @@ export default function SocialTab({
         <div className="flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-2">
               <Users size={12} className="text-natural-clay/40" />
-              <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">The social Landscape</h3>
+              <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Inner Circle Mappings</h3>
           </div>
           
           <div className="relative group/social w-full md:w-auto">
@@ -304,12 +304,12 @@ export default function SocialTab({
           }).length === 0 && (
             <div className="col-span-1 md:col-span-3 bg-natural-sub/10 border border-dashed border-natural-border/30 p-6 sm:p-12 rounded-2xl md:rounded-[2rem] text-center space-y-3 animate-fade-in">
               <Users className="mx-auto text-natural-clay/40" size={24} />
-              <h5 className="text-[10px] uppercase font-black tracking-widest text-natural-muted">Tapestry Unfilled</h5>
+              <h5 className="text-[10px] uppercase font-black tracking-widest text-natural-muted">Inner Circle Unmapped</h5>
               <p className="text-xs text-natural-muted leading-relaxed max-w-sm mx-auto">
                 {socialFilter === 'inner' 
                   ? "No inner circle connections mapped with high importance (8+/10) yet." 
                   : socialFilter === 'family' 
-                    ? "No family members mapped in your current social Landscape." 
+                    ? "No family members mapped in your current circle yet." 
                     : "No interactive connections mapped inside your private circle yet."}
               </p>
             </div>
@@ -341,7 +341,7 @@ export default function SocialTab({
           disabled={isSaving}
           className="bg-natural-heading text-white px-10 py-4 rounded-full text-xs font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-2xl flex items-center gap-3 disabled:opacity-50"
         >
-          {isSaving ? "Safeguarding Tapestry..." : "Seal Social Tapestry"}
+          {isSaving ? "Safeguarding Circle..." : "Seal Inner Circle"}
           <Shield size={16} />
         </button>
       </div>
@@ -365,7 +365,7 @@ export default function SocialTab({
               <div className="p-8 md:p-12 space-y-8">
                 <div className="flex justify-between items-start">
                   <div className="space-y-1">
-                    <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Connection Detail</h3>
+                    <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Circle Member Detail</h3>
                     <p className="text-xl serif italic text-natural-heading">
                       {selectedPerson.id === "new" ? "New Perspective" : "Update Connection"}
                     </p>
@@ -394,7 +394,7 @@ export default function SocialTab({
                   <div className="grid grid-cols-2 gap-4">
                     {/* Tag selection */}
                     <div className="space-y-2">
-                      <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted">Tapestry Role</label>
+                      <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted">Circle Category</label>
                       <select 
                         className="w-full bg-natural-sub border-b border-natural-border px-4 py-3 rounded-xl focus:outline-none focus:border-natural-clay text-sm"
                         value={selectedPerson.tag}
@@ -453,7 +453,7 @@ export default function SocialTab({
                     <label className="text-[9px] uppercase tracking-widest font-black text-natural-muted">Context / Bond Nature</label>
                     <textarea 
                       className="w-full bg-natural-sub border border-natural-border px-4 py-3 rounded-xl focus:outline-none focus:border-natural-clay text-xs h-20 resize-none italic"
-                      placeholder="What is the nature of this connection? What do they represent in your tapestry?"
+                      placeholder="What is the nature of this connection? What do they represent in your life?"
                       value={selectedPerson.context}
                       onChange={e => setSelectedPerson({...selectedPerson, context: e.target.value})}
                     />

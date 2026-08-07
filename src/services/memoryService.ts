@@ -1,16 +1,17 @@
 export interface Memory {
   id: string;
   content: string;
-  category: "personal" | "value" | "goal" | "constraint" | "session" | "book" | "wisdom" | "lesson" | "mood" | "site" | "daily_insight";
+  category: "personal" | "value" | "goal" | "constraint" | "session" | "book" | "wisdom" | "lesson" | "mood" | "site" | "daily_insight" | "journal";
   subCategory?: string;
   tags?: string[];
   createdAt: number;
   isForgotten?: boolean;
   imageUrl?: string;
+  relatedEntityIds?: string[];
 }
 
 const MEMORY_KEY = "pathfinder_memories";
-const VALID_CATEGORIES = ["personal", "value", "goal", "constraint", "session", "book", "wisdom", "lesson", "mood", "site", "daily_insight"];
+const VALID_CATEGORIES = ["personal", "value", "goal", "constraint", "session", "book", "wisdom", "lesson", "mood", "site", "daily_insight", "journal"];
 
 /**
  * Checks if two strings are duplicate or semantically highly redundant.
@@ -337,7 +338,7 @@ export const memoryService = {
   /**
    * Commits a new memory to the vault, with intelligent grouping logic and deduplication checks.
    */
-  saveMemory(content: string, category: Memory["category"], tags?: string[], subCategory?: string): Memory {
+  saveMemory(content: string, category: Memory["category"], tags?: string[], subCategory?: string, relatedEntityIds?: string[]): Memory {
     if (!this.isValidCategory(category)) {
       throw new Error(`Invalid memory category: ${category}`);
     }
@@ -353,10 +354,10 @@ export const memoryService = {
         if (existingSession) {
           console.log(`[MemoryService] Updating existing session summary for sessionId: ${subCategory}`);
           const updatedMemories = memories.map(m => 
-            m.id === existingSession.id ? { ...m, content: content.trim(), tags: Array.from(new Set([...(existingSession.tags || []), ...(tags || [])])) } : m
+            m.id === existingSession.id ? { ...m, content: content.trim(), tags: Array.from(new Set([...(existingSession.tags || []), ...(tags || [])])), relatedEntityIds: Array.from(new Set([...(existingSession.relatedEntityIds || []), ...(relatedEntityIds || [])])) } : m
           );
           localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
-          return { ...existingSession, content: content.trim(), tags: Array.from(new Set([...(existingSession.tags || []), ...(tags || [])])) };
+          return { ...existingSession, content: content.trim(), tags: Array.from(new Set([...(existingSession.tags || []), ...(tags || [])])), relatedEntityIds: Array.from(new Set([...(existingSession.relatedEntityIds || []), ...(relatedEntityIds || [])])) };
         }
       }
 
@@ -372,11 +373,12 @@ export const memoryService = {
         console.log(`[MemoryService] Merged similar independent memories:\nOld: "${duplicate.content}"\nNew: "${content}"\nResult: "${mergedContent}"`);
         
         const updatedTags = Array.from(new Set([...(duplicate.tags || []), ...(tags || [])]));
+        const updatedRelations = Array.from(new Set([...(duplicate.relatedEntityIds || []), ...(relatedEntityIds || [])]));
         const updatedMemories = memories.map(m => 
-          m.id === duplicate.id ? { ...m, content: mergedContent, tags: updatedTags } : m
+          m.id === duplicate.id ? { ...m, content: mergedContent, tags: updatedTags, relatedEntityIds: updatedRelations } : m
         );
         localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
-        return { ...duplicate, content: mergedContent, tags: updatedTags };
+        return { ...duplicate, content: mergedContent, tags: updatedTags, relatedEntityIds: updatedRelations };
       }
     } else {
       const existingList = memories.find(m => 
@@ -402,21 +404,23 @@ export const memoryService = {
           const updatedContent = existingBullets.map(b => `• ${b}`).join("\n");
           // Merge tags if we are grouping
           const updatedTags = Array.from(new Set([...(existingList.tags || []), ...(tags || [])]));
+          const updatedRelations = Array.from(new Set([...(existingList.relatedEntityIds || []), ...(relatedEntityIds || [])]));
           const updatedMemories = memories.map(m => 
-            m.id === existingList.id ? { ...m, content: updatedContent, tags: updatedTags } : m
+            m.id === existingList.id ? { ...m, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations } : m
           );
           localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
-          return { ...existingList, content: updatedContent, tags: updatedTags };
+          return { ...existingList, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations };
         }
 
         const updatedContent = `${existingList.content.trim()}\n• ${content.trim()}`;
         // Merge tags if we are grouping
         const updatedTags = Array.from(new Set([...(existingList.tags || []), ...(tags || [])]));
+        const updatedRelations = Array.from(new Set([...(existingList.relatedEntityIds || []), ...(relatedEntityIds || [])]));
         const updatedMemories = memories.map(m => 
-          m.id === existingList.id ? { ...m, content: updatedContent, tags: updatedTags } : m
+          m.id === existingList.id ? { ...m, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations } : m
         );
         localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
-        return { ...existingList, content: updatedContent, tags: updatedTags };
+        return { ...existingList, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations };
       }
     }
 
@@ -430,6 +434,7 @@ export const memoryService = {
       tags,
       createdAt: Date.now(),
       isForgotten: false,
+      relatedEntityIds: relatedEntityIds || []
     };
     localStorage.setItem(MEMORY_KEY, JSON.stringify([newMemory, ...memories]));
     return newMemory;
@@ -487,7 +492,7 @@ export const memoryService = {
     localStorage.setItem(MEMORY_KEY, JSON.stringify([newMood, ...memories]));
   },
 
-  upsertMemory(id: string, content: string, category: Memory["category"], imageUrl?: string, tags?: string[], subCategory?: string): void {
+  upsertMemory(id: string, content: string, category: Memory["category"], imageUrl?: string, tags?: string[], subCategory?: string, relatedEntityIds?: string[]): void {
     if (!this.isValidCategory(category)) {
       throw new Error(`Invalid memory category: ${category}`);
     }
@@ -495,7 +500,14 @@ export const memoryService = {
     const index = memories.findIndex(m => m.id === id);
     
     if (index !== -1) {
-      memories[index] = { ...memories[index], content, imageUrl, tags, subCategory };
+      memories[index] = { 
+        ...memories[index], 
+        content, 
+        imageUrl, 
+        tags, 
+        subCategory, 
+        relatedEntityIds: Array.from(new Set([...(memories[index].relatedEntityIds || []), ...(relatedEntityIds || [])])) 
+      };
       localStorage.setItem(MEMORY_KEY, JSON.stringify(memories));
     } else {
       const newMemory: Memory = {
@@ -506,7 +518,8 @@ export const memoryService = {
         tags,
         createdAt: Date.now(),
         isForgotten: false,
-        imageUrl
+        imageUrl,
+        relatedEntityIds: relatedEntityIds || []
       };
       localStorage.setItem(MEMORY_KEY, JSON.stringify([newMemory, ...memories]));
     }
@@ -598,5 +611,164 @@ export const memoryService = {
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map(ms => ms.memory);
+  },
+
+  /**
+   * Explicitly establishes a two-way link between a memory and a related entity ID
+   */
+  addExplicitLink(memoryId: string, entityId: string): void {
+    const memories = this.getMemories();
+    const index = memories.findIndex(m => m.id === memoryId);
+    if (index !== -1) {
+      const links = memories[index].relatedEntityIds || [];
+      if (!links.includes(entityId)) {
+        memories[index].relatedEntityIds = [...links, entityId];
+        localStorage.setItem(MEMORY_KEY, JSON.stringify(memories));
+      }
+    }
+  },
+
+  /**
+   * Dynamically tracks, correlates and heals the cognitive adjacency map.
+   * Matches keywords, exact tag indices, direct social structures, and subcategories
+   * to build a dense associative graph of connected memories.
+   */
+  getRelatedEntities(memo: Memory): { id: string; type: "person" | "memory"; label: string; categoryLabel?: string; category?: string }[] {
+    const connections: { id: string; type: "person" | "memory"; label: string; categoryLabel?: string; category?: string }[] = [];
+    const memoContentLower = memo.content.toLowerCase();
+    
+    // 1. Correlate with People in Social Matrix (Directly check localStorage to avoid circular imports dependency)
+    try {
+      const storedPeople = localStorage.getItem("pathfinder_social_circle");
+      if (storedPeople) {
+        const peopleList = JSON.parse(storedPeople);
+        if (Array.isArray(peopleList)) {
+          peopleList.forEach((person: any) => {
+            // Check word boundaries for the name to avoid substrings triggering false positives
+            const nameEscaped = person.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+            const regex = new RegExp(`\\b${nameEscaped}\\b`, 'i');
+            if (regex.test(memoContentLower) || (memo.tags && memo.tags.some(t => t.toLowerCase() === person.name.toLowerCase()))) {
+              connections.push({
+                id: `person:${person.id}`,
+                type: "person",
+                label: person.name,
+                categoryLabel: `Social: ${person.tag === "family" ? (person.familyRole || "Family") : person.tag}`,
+                category: "personal"
+              });
+            }
+          });
+        }
+      }
+    } catch (_) {}
+
+    // 2. Correlate with Explicitly designated IDs
+    if (memo.relatedEntityIds && memo.relatedEntityIds.length > 0) {
+      memo.relatedEntityIds.forEach(eid => {
+        if (eid.startsWith("person:")) {
+          const pid = eid.replace("person:", "");
+          try {
+            const storedPeople = localStorage.getItem("pathfinder_social_circle");
+            if (storedPeople) {
+              const peopleList = JSON.parse(storedPeople);
+              const found = peopleList.find((p: any) => p.id === pid);
+              if (found) {
+                connections.push({
+                  id: eid,
+                  type: "person",
+                  label: found.name,
+                  categoryLabel: `Social Matrix (${found.tag})`,
+                  category: "personal"
+                });
+              }
+            }
+          } catch (_) {}
+        }
+      });
+    }
+
+    // 3. Correlate with Other Milestones/Memories sharing high semantic overlap or subCategory / tags
+    const allMemories = this.getMemories().filter(m => m.id !== memo.id && !m.isForgotten);
+    allMemories.forEach(other => {
+      let isRelated = false;
+      let sharedTag: string | null = null;
+      
+      // Match explicit explicit links
+      if (memo.relatedEntityIds && memo.relatedEntityIds.includes(`memory:${other.id}`)) {
+        isRelated = true;
+      }
+      if (other.relatedEntityIds && other.relatedEntityIds.includes(`memory:${memo.id}`)) {
+        isRelated = true;
+      }
+
+      // Match on common specific tags (skipping generic labels)
+      if (!isRelated && memo.tags && other.tags) {
+        const intersection = memo.tags.filter(t => 
+          other.tags!.includes(t) && 
+          !["identity", "personal", "history", "backstory", "summary", "journal"].includes(t.toLowerCase())
+        );
+        if (intersection.length > 0) {
+          isRelated = true;
+          sharedTag = intersection[0];
+        }
+      }
+      
+      // Match on subCategory
+      if (!isRelated && memo.subCategory && other.subCategory && memo.subCategory === other.subCategory && memo.subCategory !== "General" && memo.subCategory !== "Social Landscape") {
+        isRelated = true;
+      }
+
+      // Check for mutual content keywords if substantial
+      if (!isRelated && memo.content.length > 25 && other.content.length > 25) {
+        const mWords = new Set(memoContentLower.split(/\s+/).filter(w => w.length > 4 && !STOPWORDS.has(w)));
+        const otherWords = other.content.toLowerCase().split(/\s+/).filter(w => w.length > 4 && !STOPWORDS.has(w));
+        let intersectionCount = 0;
+        const otherSet = new Set(otherWords);
+        mWords.forEach(w => {
+          if (otherSet.has(w)) intersectionCount++;
+        });
+        // High word overlap triggers contextual relation
+        if (intersectionCount >= 3) {
+          isRelated = true;
+        }
+      }
+
+      if (isRelated) {
+        let categoryLabel = other.category.charAt(0).toUpperCase() + other.category.slice(1);
+        if (other.subCategory) {
+          categoryLabel += ` (${other.subCategory})`;
+        } else if (sharedTag) {
+          categoryLabel += ` (via #${sharedTag})`;
+        }
+        
+        let label = other.content;
+        if (other.category === "book") {
+          try {
+            const parsed = JSON.parse(other.content);
+            label = `Book: ${parsed.title}`;
+          } catch (_) {}
+        }
+        // Clean leading bullet and trim
+        label = label.replace(/^•\s*/, "").trim();
+        if (label.length > 55) {
+          label = label.substring(0, 52) + "...";
+        }
+
+        connections.push({
+          id: `memory:${other.id}`,
+          type: "memory",
+          label: label,
+          categoryLabel: categoryLabel,
+          category: other.category
+        });
+      }
+    });
+
+    // Deduplicate connections by ID
+    const seen = new Set();
+    return connections.filter(c => {
+      if (seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
   }
 };

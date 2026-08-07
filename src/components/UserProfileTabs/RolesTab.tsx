@@ -25,7 +25,7 @@ export default function RolesTab({
       <section className="space-y-6 md:space-y-12">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 px-1">
           <div className="space-y-1 md:space-y-2 font-black">
-              <h3 className="text-[10px] uppercase tracking-[0.3em] text-natural-muted">Identity Roles</h3>
+              <h3 className="text-[10px] uppercase tracking-[0.3em] text-natural-muted">Core Roles</h3>
               <p className="text-xs text-natural-muted max-w-md">
                 We wear many hats. Define your key roles to ensure each area of your life has a dedicated mission and standard.
               </p>

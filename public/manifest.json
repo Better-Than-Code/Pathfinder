@@ -1,0 +1,18 @@
+{
+  "short_name": "Pathfinder",
+  "name": "Pathfinder AI Identity Vault",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#064e3b",
+  "theme_color": "#064e3b",
+  "display": "standalone",
+  "orientation": "portrait",
+  "categories": ["lifestyle", "productivity", "health"]
+}
