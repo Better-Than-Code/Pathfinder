@@ -53,6 +53,10 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
 - **Decision:** Document full Kotlin/Jetpack Compose architecture translation, Room DB schemas (`MemoryEntity`, `PersonEntity`, `ChatMessageEntity`), and Material 3 screen catalog in `/docs/ANDROID_PORTING_SPECIFICATION.md`.
 - **Rationale:** Establishes a 1:1 migration roadmap for porting the React/Vite SPA into a native Android app when importing the GitHub repository into an Android AI Studio workspace.
 
+### ADR 007: Native Android Source Code Implementation (`/android`)
+- **Decision:** Implement native Kotlin/Jetpack Compose codebase under `/android` with Room DB (`AppDatabase`, DAOs, Entities), ViewModels (`ReflectViewModel`, `MentorChatViewModel`, `MemoryVaultViewModel`, `FoundationViewModel`, `GrowthViewModel`), Gemini Kotlin SDK, and Material 3 screens (`ReflectScreen`, `MentorChatScreen`, `MemoryVaultScreen`, `FoundationScreen`, `GrowthScreen`).
+- **Rationale:** Provides 100% 1:1 Kotlin source code directly inside the repository for native compilation, Android Studio development, and seamless native porting.
+
 ---
 
 ## 3. Sprint History & Milestones
@@ -68,6 +72,7 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
 | **Phase 22** | UI Modularization Sprint & Complete Screen/Function Catalog Documentation | ✅ Complete |
 | **Phase 23** | Mentor Engine Modularization Sprint & Comprehensive Engine Specification | ✅ Complete |
 | **Phase 24** | Android Porting Specification, Room DB Schemas & Master GitHub Migration Prompt | ✅ Complete |
+| **Phase 25** | Native Android Kotlin/Jetpack Compose Source Codebase (`/android`) | ✅ Complete |
 
 ---
 
