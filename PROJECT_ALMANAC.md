@@ -1,0 +1,77 @@
+# Pathfinder Project Almanac
+
+> **Single Source of Truth & System Memory**  
+> *Maintained by the Technical Co-Pilot Suite (PM, Lead Dev, UX QA)*
+
+---
+
+## 1. Agile Charter & Definition of Done
+
+### High-Level Mission
+Pathfinder is a local-first, reflective-responsive emotional intelligence and strategic coaching application. It blends human-centric natural modernism UI with deep AI guidance, personal memory grounding, and cross-platform native delivery.
+
+### Definition of Done (DoD)
+1. **Modular Architecture:** All screens, tabs, and widgets reside in clean, single-responsibility files adhering to React & TypeScript best practices.
+2. **Type Safety & Linting:** 0 TypeScript compile errors (`tsc --noEmit`), strict type definitions in `src/types.ts`.
+3. **Performance & UX:** Passing Google Web Vitals benchmarks with sub-100ms UI responsiveness, fluid layout transitions via `motion`, and accessible color contrast.
+4. **Resilient AI Pipeline:** Gemini 3.6 Flash integration with server-side model rotation and fallback for 503/429 errors.
+5. **Data Ownership:** Local-first storage in `localStorage` with 1-click JSON backup/restore & factory reset.
+6. **Cross-Platform Native Distribution:** Automated Android APK compilation pipeline (`scripts/build-apk.mjs`) generating release APKs in `/apk` and served via `/download/apk`.
+
+---
+
+## 2. Architecture Decision Records (ADRs)
+
+### ADR 001: Express + Vite Hybrid Full-Stack Container Architecture
+- **Decision:** Use an Express server (`server.ts`) in CommonJS bundle format (`dist/server.cjs`) wrapping Vite middleware in development and serving built static assets in production.
+- **Rationale:** Protects `GEMINI_API_KEY` server-side while allowing instant HMR in dev and standalone Cloud Run container deployment.
+
+### ADR 002: Modular UI Directory & Component Structure
+- **Decision:** Split monolithic top-level route views into sub-folders:
+  - `/src/components/HomeWidgets/`
+  - `/src/components/MentorChatTabs/` & `/src/components/MentorChatModals/`
+  - `/src/components/MemoryVault/`
+  - `/src/components/UserProfileTabs/`
+  - `/src/components/GrowthWidgets/`
+  - `/src/components/DecisionWidgets/`
+  - `/src/components/OnboardingSteps/`
+- **Rationale:** Prevents giant >1,000 line component files, prevents token cutoffs, and enables rapid targeted maintenance.
+
+### ADR 003: Model Fallback Engine for Gemini API
+- **Decision:** Implement rotation across `gemini-3.6-flash`, `gemini-3.1-flash-lite`, and `gemini-flash-latest` in `server.ts`.
+- **Rationale:** Ensures continuous uptime when primary Gemini model tiers experience high demand spikes or 503 service unavailability.
+
+### ADR 004: Native Android Delivery Engine
+- **Decision:** Build automated script `scripts/build-apk.mjs` and native PWA manifest configuration for Google WebAPK / Capacitor packaging.
+- **Rationale:** Provides 1-click native APK download for mobile users (specifically Android & Motorola devices) directly from the application interface.
+
+### ADR 005: Decoupled & Sub-Modularized Mentor Engine Service
+- **Decision:** Refactor `mentorService.ts` from a monolithic file into sub-modules under `src/services/mentor/` (`contextBuilder`, `sessionManager`, `entityExtractor`, `cognitiveModules`, `adviceApi`).
+- **Rationale:** Separates RAG context synthesis, local state persistence, structured entity parsing, and Socratic modules into maintainable single-responsibility files while preserving backward-compatible exports.
+
+---
+
+## 3. Sprint History & Milestones
+
+| Phase | Description | Status |
+|---|---|---|
+| **Phase 1-3** | Core Infrastructure, Memory Vault Storage, & Natural Modernism Design System | ✅ Complete |
+| **Phase 4-11** | Monolithic Component De-cluttering (UserProfile, MemoryVault, MentorChat, HomeTab, Onboarding, GrowthTab) | ✅ Complete |
+| **Phase 12-15** | Borderless Journal UX Overhaul, Minimalist Cards & Floating Controls | ✅ Complete |
+| **Phase 16** | Global `Cmd+K` Omnibox & Identity Data Portability Engine | ✅ Complete |
+| **Phase 17-18** | Narrative Growth Summaries, Organic Charting, & Living Chronicle Timeline | ✅ Complete |
+| **Phase 20-21** | Native Android APK Build Pipeline & Automated Release Update System | ✅ Complete |
+| **Phase 22** | UI Modularization Sprint & Complete Screen/Function Catalog Documentation | ✅ Complete |
+| **Phase 23** | Mentor Engine Modularization Sprint & Comprehensive Engine Specification | ✅ Complete |
+
+---
+
+## 4. V2 Backlog & Future Vision
+
+1. **Cognitive Association Graph (Phase 19):** Multi-dimensional memory linking with radial context traversal.
+2. **Encrypted Cloud Sync:** Optional end-to-end encrypted backup to private cloud buckets.
+3. **Real-time Voice Mode:** Low-latency conversational audio interface using Web Audio API.
+
+---
+
+*Updated August 2026 by Technical Co-Pilot Suite*

@@ -176,7 +176,7 @@ export default function GlobalOmnibox({
             <div className="py-2">
               {results.map((result, idx) => (
                 <div 
-                  key={result.id}
+                  key={`${result.id}-${idx}`}
                   onClick={() => handleSelect(result)}
                   className={`px-6 py-4 flex items-start gap-4 cursor-pointer transition-colors ${idx === selectedIndex ? "bg-natural-clay/5 border-l-2 border-natural-clay" : "hover:bg-natural-sub/30 border-l-2 border-transparent"}`}
                 >

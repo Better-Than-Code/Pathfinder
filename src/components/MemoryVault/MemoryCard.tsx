@@ -455,11 +455,11 @@ export default function MemoryCard({
               <Brain size={8} className="text-natural-sage" /> Connected Cognitive Links
             </span>
             <div className="flex flex-wrap gap-1.5 mt-0.5">
-              {related.map((link) => {
+              {related.map((link, idx) => {
                 const isPerson = link.type === "person";
                 return (
                   <button
-                    key={link.id}
+                    key={`link-${link.id}-${idx}`}
                     onClick={() => onNavigateToEntity?.(link.id, link.type, link.label)}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-natural-sub/30 hover:bg-natural-sage/10 text-natural-text hover:text-natural-sage transition-all text-left group/link cursor-pointer border border-transparent hover:border-natural-sage/15"
                   >

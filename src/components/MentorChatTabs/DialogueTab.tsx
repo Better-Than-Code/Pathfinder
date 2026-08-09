@@ -292,7 +292,7 @@ export default function DialogueTab(props: DialogueTabProps) {
             const hasAnalysis = parsed && parsed.analysis && parsed.analysis.length > 0;
             return (
               <MessageBubble 
-                key={m.timestamp + idx}
+                key={`msg-${idx}-${m.timestamp || idx}`}
                 message={m}
                 index={idx}
                 parsed={parsed}
@@ -471,8 +471,8 @@ export default function DialogueTab(props: DialogueTabProps) {
                   </button>
                 </div>
                 <div className="flex flex-col gap-2">
-                  {resonanceMemories.map((memo) => (
-                     <div key={memo.id} className="flex items-start gap-2 bg-natural-sage/5 p-2 rounded-xl border border-natural-sage/10">
+                  {resonanceMemories.map((memo, idx) => (
+                     <div key={`res-${memo.id}-${idx}`} className="flex items-start gap-2 bg-natural-sage/5 p-2 rounded-xl border border-natural-sage/10">
                         <Brain size={12} className="text-natural-sage mt-0.5 shrink-0" />
                         <p className="text-[10px] text-natural-text leading-tight italic line-clamp-1">
                           "{memo.content.replace(/^• /, '').substring(0, 120)}..."

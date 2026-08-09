@@ -2,6 +2,9 @@
 
 ## Documentation
 - [User Manual](./USER_MANUAL.md): Comprehensive guide for end-users on how to use Pathfinder AI Mentor.
+- [Project Almanac](./PROJECT_ALMANAC.md): Single source of truth, Agile Charter, ADRs, and Sprint History.
+- [UI Architecture & Screen/Function Catalog](./docs/PATHFINDER_UI_ARCHITECTURE.md): Complete technical catalog of all screens, sub-tabs, widgets, services, custom hooks, and function flows.
+- [Mentor Engine Specification](./docs/MENTOR_ENGINE_SPECIFICATION.md): Deep-dive documentation on the AI reasoning core, RAG context synthesis, 6 Psychological Pillars, and sub-module architecture.
 
 ## Architecture Overview
 Pathfinder is a local-first emotional intelligence and strategic coaching application. It utilizes a **Reflective-Responsive** architecture where user data is stored locally in the "Memory Vault" and used to enrich real-time AI interactions.

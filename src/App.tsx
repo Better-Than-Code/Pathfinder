@@ -30,10 +30,7 @@ export interface Message {
   originalPayload?: string;
   isComplete?: boolean;
   resonanceCount?: number;
-  searchUsed?: {
-    query: string;
-    results: { title: string; url: string; snippet: string }[];
-  };
+  searchUsed?: any;
   weights?: Record<string, number>;
   explanation?: string;
   groundingBooks?: string[];

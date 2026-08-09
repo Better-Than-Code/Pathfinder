@@ -105,10 +105,10 @@ export default function MoodTracker() {
                 No records found.
               </div>
             ) : (
-              moodHistory.map((item) => {
+              moodHistory.map((item, idx) => {
                 const moodConfig = getMoodById(item.content);
                 return (
-                  <div key={item.id} className="flex items-center justify-between p-2.5 rounded-xl bg-natural-sub/30 group hover:bg-white transition-colors">
+                  <div key={`mood-${item.id}-${idx}`} className="flex items-center justify-between p-2.5 rounded-xl bg-natural-sub/30 group hover:bg-white transition-colors">
                     <div className="flex items-center gap-3">
                       <div className={`p-1.5 rounded-lg ${moodConfig.color} bg-opacity-10 text-current`}>
                         {cloneElement(moodConfig.icon as React.ReactElement, { size: 14 } as any)}

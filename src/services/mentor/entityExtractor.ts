@@ -1,0 +1,190 @@
+import { memoryService } from "../memoryService";
+import { socialService } from "../socialService";
+
+export const entityExtractor = {
+  extractRelatedPersonIds(text: string): string[] {
+    const ids: string[] = [];
+    try {
+      const peopleList = socialService.getPeople() || [];
+      const textLower = text.toLowerCase();
+      peopleList.forEach(p => {
+        const nameEscaped = p.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+        const regex = new RegExp(`\\b${nameEscaped}\\b`, 'i');
+        if (regex.test(textLower)) {
+          ids.push(`person:${p.id}`);
+        }
+      });
+    } catch (err) {
+      console.error("[EntityExtractor] related person extraction error:", err);
+    }
+    return ids;
+  },
+
+  commitExtractedMemories(parsed: any) {
+    if (!parsed) return;
+
+    if (parsed.summary) {
+      memoryService.saveMemory(parsed.summary, "session", ["summary"], parsed.sessionId);
+    }
+
+    if (parsed.goals && Array.isArray(parsed.goals)) {
+      parsed.goals.forEach((g: any) => {
+        if (g.isNew) {
+          const rels = this.extractRelatedPersonIds(g.text);
+          memoryService.saveMemory(g.text, "goal", undefined, undefined, rels);
+        }
+      });
+    }
+
+    if (parsed.people && Array.isArray(parsed.people)) {
+      parsed.people.forEach((p: any) => {
+        if (p.isNew) {
+          const formatted = `${p.name}: ${p.description}`;
+          const rels = this.extractRelatedPersonIds(formatted);
+          memoryService.saveMemory(formatted, "personal", ["people", "relationship"], "Social Landscape", rels);
+        }
+        try {
+          const peopleList = socialService.getPeople() || [];
+          const exists = peopleList.some(person => person.name.toLowerCase() === p.name.toLowerCase());
+          if (!exists) {
+            socialService.addPerson({
+              name: p.name,
+              tag: "acquaintance",
+              yearsKnown: 0,
+              frequency: 1,
+              importance: 2,
+              context: p.description,
+              roleInLife: p.description
+            });
+          } else {
+            socialService.incrementMention(p.name, p.description);
+          }
+        } catch (socErr) {
+          console.error("Social sync failed during extraction:", socErr);
+        }
+      });
+    }
+
+    if (parsed.events && Array.isArray(parsed.events)) {
+      parsed.events.forEach((eve: any) => {
+        if (eve.isNew) {
+          const dateStr = eve.dateOrTime ? ` (${eve.dateOrTime})` : "";
+          const formatted = `${eve.title}${dateStr}: ${eve.description}`;
+          const rels = this.extractRelatedPersonIds(formatted);
+          memoryService.saveMemory(formatted, "personal", ["event"], "Upcoming Events", rels);
+        }
+      });
+    }
+
+    if (parsed.habits && Array.isArray(parsed.habits)) {
+      parsed.habits.forEach((habit: any) => {
+        if (habit.isNew) {
+          const rels = this.extractRelatedPersonIds(habit.text);
+          memoryService.saveMemory(habit.text, "personal", ["habit"], "Habits", rels);
+        }
+      });
+    }
+
+    if (parsed.media && Array.isArray(parsed.media)) {
+      parsed.media.forEach((med: any) => {
+        if (med.isNew) {
+          const contentToSave = JSON.stringify({
+            title: med.title,
+            author: med.authorOrCreator || "Unknown",
+            insight: med.insight || `Discovered from mentor session`,
+            link: ""
+          });
+          const rels = this.extractRelatedPersonIds(contentToSave);
+          memoryService.saveMemory(contentToSave, "book", med.type ? [med.type] : [], undefined, rels);
+        }
+      });
+    }
+
+    if (parsed.backstory && Array.isArray(parsed.backstory)) {
+      parsed.backstory.forEach((item: any) => {
+        if (item.isNew) {
+          const targetCategory = memoryService.isValidCategory(item.categoryType) ? item.categoryType : "personal";
+          const rels = this.extractRelatedPersonIds(item.detail);
+          memoryService.saveMemory(item.detail, targetCategory, ["backstory", "history"], undefined, rels);
+        }
+      });
+    }
+  },
+
+  async parseJournalEntry(content: string) {
+    try {
+      const existingMemories = memoryService.getFormattedContext();
+      const response = await fetch("/api/parse-memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          history: [{ role: "user", content }],
+          existingMemories
+        })
+      });
+
+      if (response.ok) {
+        const parsed = await response.json();
+
+        if (parsed.goals && Array.isArray(parsed.goals)) {
+          parsed.goals = parsed.goals.map((goal: string) => {
+            const isDup = memoryService.checkIsDuplicate(goal, "goal");
+            return { text: goal, isNew: !isDup };
+          });
+        }
+
+        if (parsed.people && Array.isArray(parsed.people)) {
+          parsed.people = parsed.people.map((p: { name: string, description: string }) => {
+            const formatted = `${p.name}: ${p.description}`;
+            const isDup = memoryService.checkIsDuplicate(formatted, "personal");
+            return { ...p, isNew: !isDup };
+          });
+        }
+
+        if (parsed.events && Array.isArray(parsed.events)) {
+          parsed.events = parsed.events.map((eve: { title: string, dateOrTime?: string, description: string }) => {
+            const dateStr = eve.dateOrTime ? ` (${eve.dateOrTime})` : "";
+            const formatted = `${eve.title}${dateStr}: ${eve.description}`;
+            const isDup = memoryService.checkIsDuplicate(formatted, "personal");
+            return { ...eve, isNew: !isDup };
+          });
+        }
+
+        if (parsed.habits && Array.isArray(parsed.habits)) {
+          parsed.habits = parsed.habits.map((habit: string) => {
+            const text = habit.replace(/^(practicing|trying to build|trying to break|stopped):\s*/i, "");
+            const isDup = memoryService.checkIsDuplicate(text, "personal");
+            return { text: habit, isNew: !isDup };
+          });
+        }
+
+        if (parsed.media && Array.isArray(parsed.media)) {
+          parsed.media = parsed.media.map((med: { title: string, authorOrCreator?: string, type?: string, insight?: string }) => {
+            const contentToSave = JSON.stringify({
+              title: med.title,
+              author: med.authorOrCreator || "Unknown",
+              insight: med.insight || `Discovered from memory`,
+              link: ""
+            });
+            const isDup = memoryService.checkIsDuplicate(contentToSave, "book");
+            return { ...med, isNew: !isDup };
+          });
+        }
+
+        if (parsed.backstory && Array.isArray(parsed.backstory)) {
+          parsed.backstory = parsed.backstory.map((item: { detail: string, categoryType: string }) => {
+            const targetCategory = memoryService.isValidCategory(item.categoryType) ? item.categoryType : "personal";
+            const isDup = memoryService.checkIsDuplicate(item.detail, targetCategory);
+            return { ...item, isNew: !isDup };
+          });
+        }
+
+        return parsed;
+      }
+      return null;
+    } catch (e) {
+      console.error("Failed to parse journal entry for entities:", e);
+      return null;
+    }
+  }
+};
