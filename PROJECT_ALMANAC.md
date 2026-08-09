@@ -49,6 +49,10 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
 - **Decision:** Refactor `mentorService.ts` from a monolithic file into sub-modules under `src/services/mentor/` (`contextBuilder`, `sessionManager`, `entityExtractor`, `cognitiveModules`, `adviceApi`).
 - **Rationale:** Separates RAG context synthesis, local state persistence, structured entity parsing, and Socratic modules into maintainable single-responsibility files while preserving backward-compatible exports.
 
+### ADR 006: Native Android Porting Architecture & Room DB Translation
+- **Decision:** Document full Kotlin/Jetpack Compose architecture translation, Room DB schemas (`MemoryEntity`, `PersonEntity`, `ChatMessageEntity`), and Material 3 screen catalog in `/docs/ANDROID_PORTING_SPECIFICATION.md`.
+- **Rationale:** Establishes a 1:1 migration roadmap for porting the React/Vite SPA into a native Android app when importing the GitHub repository into an Android AI Studio workspace.
+
 ---
 
 ## 3. Sprint History & Milestones
@@ -63,6 +67,7 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
 | **Phase 20-21** | Native Android APK Build Pipeline & Automated Release Update System | ✅ Complete |
 | **Phase 22** | UI Modularization Sprint & Complete Screen/Function Catalog Documentation | ✅ Complete |
 | **Phase 23** | Mentor Engine Modularization Sprint & Comprehensive Engine Specification | ✅ Complete |
+| **Phase 24** | Android Porting Specification, Room DB Schemas & Master GitHub Migration Prompt | ✅ Complete |
 
 ---
 
