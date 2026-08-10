@@ -8,6 +8,7 @@ export const parseProfileMemory = (content: string) => {
     return match[1].trim();
   };
 
+  details.name = getField("Name") || getField("PreferredName");
   details.age = getField("Age");
   details.profession = getField("Profession");
   details.location = getField("Location");

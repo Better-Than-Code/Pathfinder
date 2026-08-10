@@ -80,7 +80,7 @@ export default function MemoryCard({
             {memo.tags && memo.tags.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-1.5">
                 {memo.tags.map((t: string, idx: number) => (
-                  <span key={idx} className="text-[7px] px-1.5 py-0.5 bg-natural-sage/10 text-natural-sage rounded font-bold uppercase tracking-widest">
+                  <span key={`tag-${idx}-${t}`} className="text-[7px] px-1.5 py-0.5 bg-natural-sage/10 text-natural-sage rounded font-bold uppercase tracking-widest">
                     #{t}
                   </span>
                 ))}
@@ -347,7 +347,7 @@ export default function MemoryCard({
                   <span className="text-[8px] uppercase tracking-wider font-bold text-natural-muted block">Core Convictions</span>
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {profile.coreValues.split(/[,,|;\n]/).map((v: string) => v.trim()).filter(Boolean).map((val: string, idx: number) => (
-                      <span key={idx} className="text-[9px] px-2 py-0.5 bg-natural-sub/40 text-natural-heading rounded font-medium">
+                      <span key={`coreval-${idx}-${val}`} className="text-[9px] px-2 py-0.5 bg-natural-sub/40 text-natural-heading rounded font-medium">
                         {val}
                       </span>
                     ))}
@@ -361,7 +361,7 @@ export default function MemoryCard({
                   <span className="text-[8px] uppercase tracking-wider font-bold text-natural-muted block">Active Roles</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                     {profile.roles.map((role: any, idx: number) => (
-                      <div key={idx} className="flex items-start gap-1.5">
+                      <div key={`role-${idx}-${role.roleName || 'role'}`} className="flex items-start gap-1.5">
                         <Award size={10} className="text-natural-sage/70 mt-1 shrink-0" />
                         <div>
                           <strong className="text-natural-heading font-semibold">{role.roleName}</strong>
@@ -416,7 +416,7 @@ export default function MemoryCard({
                         <span className="text-natural-muted font-medium text-[10px]">Children</span>
                         <div className="flex flex-wrap gap-1.5">
                           {profile.childrenList.map((child: any, idx: number) => (
-                            <span key={idx} className="bg-natural-sub/30 text-natural-heading px-1.5 py-0.5 rounded text-[10px] font-medium">
+                            <span key={`child-${idx}-${child.name || 'child'}`} className="bg-natural-sub/30 text-natural-heading px-1.5 py-0.5 rounded text-[10px] font-medium">
                               {child.name}{child.age ? ` (${child.age})` : ""}
                             </span>
                           ))}

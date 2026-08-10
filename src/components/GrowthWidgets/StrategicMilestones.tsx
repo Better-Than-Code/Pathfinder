@@ -16,11 +16,11 @@ export function StrategicMilestones({ strategicMoves }: StrategicMilestonesProps
         <Brain size={14} className="text-natural-clay" />
       </div>
       <div className="space-y-4">
-        {strategicMoves.map((move) => {
+        {strategicMoves.map((move, idx) => {
           // Extract dilemma from stored format if possible
           const dilemma = move.content.split('\n')[0].replace('[DILEMMA]: ', '').substring(0, 80);
           return (
-            <div key={move.id} className="card-natural p-5 bg-natural-clay/5 flex items-center justify-between group cursor-default transition-colors hover:bg-white/80">
+            <div key={`smove-${move.id || idx}-${idx}`} className="card-natural p-5 bg-natural-clay/5 flex items-center justify-between group cursor-default transition-colors hover:bg-white/80">
               <div className="flex items-center gap-4">
                 <div className="w-1.5 h-8 bg-natural-clay rounded-full opacity-30 group-hover:opacity-100 transition-opacity" />
                 <div>

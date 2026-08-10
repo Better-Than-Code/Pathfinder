@@ -1,14 +1,16 @@
-import React from "react";
-import { motion } from "motion/react";
-import { Clock, Compass, X } from "lucide-react";
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { CheckCircle2, Flame, Plus, Trash2, Check } from "lucide-react";
 import { Tooltip } from "../Tooltip";
-import { FocusItem } from "../../services/focusService";
+import { FocusItem, getTodayStr } from "../../services/focusService";
 
 interface FocusManagerProps {
   focusItems: FocusItem[];
   activeFocusId: string | null;
   toggleFocusStatus: (id: string) => void;
   handleDeleteFocus: (id: string) => void;
+  handleToggleCompletion: (id: string) => void;
+  handleAddHabit: (content: string, recurrence: "daily" | "weekly") => void;
 }
 
 export default function FocusManager({
@@ -16,59 +18,173 @@ export default function FocusManager({
   activeFocusId,
   toggleFocusStatus,
   handleDeleteFocus,
+  handleToggleCompletion,
+  handleAddHabit,
 }: FocusManagerProps) {
+  const [newHabitText, setNewHabitText] = useState("");
+  const [recurrence, setRecurrence] = useState<"daily" | "weekly">("daily");
+  const [isAdding, setIsAdding] = useState(false);
+
+  const onSubmitNewHabit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newHabitText.trim()) return;
+    handleAddHabit(newHabitText.trim(), recurrence);
+    setNewHabitText("");
+    setIsAdding(false);
+  };
+
+  const todayStr = getTodayStr();
+
   return (
-    <section className="card-natural p-8 space-y-6">
+    <section className="card-natural p-6 md:p-8 space-y-6">
       <div className="flex justify-between items-center text-natural-muted">
-        <h2 className="text-[10px] font-bold uppercase tracking-widest">Recurring Focus</h2>
-        <Clock size={14} className="opacity-30" />
+        <div>
+          <h2 className="text-[10px] font-black uppercase tracking-[0.2em] text-natural-heading">Habits & Focus Tracker</h2>
+          <p className="text-[10px] text-natural-muted mt-0.5">Tick off habits to track completion frequency</p>
+        </div>
+        <button
+          onClick={() => setIsAdding(!isAdding)}
+          className="p-1.5 rounded-xl bg-natural-sage/10 text-natural-sage hover:bg-natural-sage hover:text-white transition-colors"
+          title="Add new habit"
+        >
+          <Plus size={14} />
+        </button>
       </div>
 
-      <div className="space-y-4 max-h-[300px] overflow-y-auto pr-2 scrollbar-hide">
+      <AnimatePresence>
+        {isAdding && (
+          <motion.form
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            onSubmit={onSubmitNewHabit}
+            className="space-y-3 bg-natural-sub/20 p-4 rounded-2xl border border-natural-border/30 overflow-hidden"
+          >
+            <input
+              type="text"
+              value={newHabitText}
+              onChange={(e) => setNewHabitText(e.target.value)}
+              placeholder="e.g. Read 20 mins, Drink water, Workout..."
+              className="w-full bg-white border border-natural-border/30 focus:border-natural-sage/50 px-3.5 py-2 rounded-xl text-xs focus:outline-none"
+              autoFocus
+            />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex gap-1 bg-white p-1 rounded-xl border border-natural-border/20 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setRecurrence("daily")}
+                  className={`px-2.5 py-1 rounded-lg transition-colors ${recurrence === "daily" ? "bg-natural-sage text-white" : "text-natural-muted hover:text-natural-text"}`}
+                >
+                  Daily
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecurrence("weekly")}
+                  className={`px-2.5 py-1 rounded-lg transition-colors ${recurrence === "weekly" ? "bg-natural-sage text-white" : "text-natural-muted hover:text-natural-text"}`}
+                >
+                  Weekly
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!newHabitText.trim()}
+                className="px-4 py-1.5 bg-natural-sage text-white rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-natural-sage/90 transition-colors disabled:opacity-50"
+              >
+                Save Habit
+              </button>
+            </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
+
+      <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1 scrollbar-hide">
         {focusItems.length === 0 ? (
-          <div className="text-center py-6 border-2 border-dashed border-natural-border rounded-3xl">
-            <p className="text-[8px] uppercase tracking-widest font-bold text-natural-muted">No scheduled focus items.</p>
+          <div className="text-center py-8 border-2 border-dashed border-natural-border/40 rounded-3xl space-y-2">
+            <p className="text-xs text-natural-muted font-medium">No habits registered yet.</p>
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              className="text-[10px] uppercase font-bold tracking-wider text-natural-sage hover:underline"
+            >
+              + Create your first habit
+            </button>
           </div>
         ) : (
-          focusItems.map((item) => (
-            <motion.div 
-              layout
-              key={item.id} 
-              className={`p-6 rounded-[24px] transition-all duration-300 relative group overflow-hidden ${
-                item.isActive 
-                  ? "bg-white shadow-[0_4px_20px_rgba(0,0,0,0.02)]" 
-                  : "bg-natural-sub/35 hover:bg-white/60"
-              }`}
-            >
-              {item.isActive && (
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-1 bg-natural-sage rounded-r-md" />
-              )}
-              <div className="flex justify-between items-start gap-3 mb-4 pl-2">
-                <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-tighter opacity-50 group-hover:opacity-100 transition-opacity ${item.recurrence === 'daily' ? 'bg-natural-sage/10 text-natural-sage' : 'bg-natural-clay/10 text-natural-clay'}`}>
-                  {item.recurrence}
-                </span>
-                <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                   <Tooltip content={item.isActive ? "Active Focus" : "Set as Active Focus"}>
-                     <button 
-                      onClick={() => toggleFocusStatus(item.id)}
-                      className="p-1 hover:text-natural-sage transition-colors"
-                    >
-                      <Compass size={14} className={item.isActive ? "text-natural-sage" : "text-natural-muted"} />
-                    </button>
-                  </Tooltip>
-                  <Tooltip content="Remove from focus list">
-                    <button 
-                      onClick={() => handleDeleteFocus(item.id)}
-                      className="p-1 text-natural-muted hover:text-red-400 transition-colors"
-                    >
-                      <X size={14} />
-                    </button>
-                  </Tooltip>
+          focusItems.map((item, itemIdx) => {
+            const isDoneToday = item.completedDates?.includes(todayStr);
+            const streak = item.streak || 0;
+            const count = item.completedCount || 0;
+
+            return (
+              <motion.div
+                layout
+                key={`focus-item-${item.id || itemIdx}-${itemIdx}`}
+                className={`p-4 rounded-2xl transition-all duration-300 relative group border ${
+                  isDoneToday
+                    ? "bg-emerald-50/50 border-emerald-200/60 shadow-sm"
+                    : "bg-white/60 border-natural-border/20 hover:bg-white"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  {/* Tick Button */}
+                  <button
+                    type="button"
+                    onClick={() => handleToggleCompletion(item.id)}
+                    className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-all ${
+                      isDoneToday
+                        ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30 scale-105"
+                        : "border-2 border-natural-border hover:border-natural-sage text-transparent hover:text-natural-sage/40"
+                    }`}
+                    title={isDoneToday ? "Mark as pending for today" : "Tick off habit for today"}
+                  >
+                    <Check size={14} strokeWidth={3} className={isDoneToday ? "opacity-100" : "opacity-0 group-hover:opacity-100"} />
+                  </button>
+
+                  {/* Content */}
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-xs font-serif leading-snug transition-all ${
+                      isDoneToday ? "line-through text-natural-muted/70 italic" : "text-natural-heading font-medium"
+                    }`}>
+                      {item.content}
+                    </p>
+                    <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${
+                        item.recurrence === "daily" ? "bg-natural-sage/10 text-natural-sage" : "bg-natural-clay/10 text-natural-clay"
+                      }`}>
+                        {item.recurrence}
+                      </span>
+
+                      <span className="text-[9px] font-bold text-natural-muted/80 flex items-center gap-1">
+                        <CheckCircle2 size={10} className="text-emerald-600/70" />
+                        {count} {count === 1 ? "completion" : "completions"}
+                      </span>
+
+                      {streak > 0 && (
+                        <span className="text-[9px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-md flex items-center gap-0.5 border border-amber-200/50">
+                          <Flame size={10} className="fill-amber-500 text-amber-500" />
+                          {streak}d streak
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Tooltip content="Remove habit">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteFocus(item.id)}
+                        className="p-1.5 text-natural-muted hover:text-red-500 transition-colors rounded-lg hover:bg-red-50"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </Tooltip>
+                  </div>
                 </div>
-              </div>
-              <p className={`text-sm italic serif leading-relaxed pl-2 ${item.isActive ? "text-natural-heading font-medium" : "text-natural-muted font-normal"}`}>"{item.content}"</p>
-            </motion.div>
-          ))
+              </motion.div>
+            );
+          })
         )}
       </div>
     </section>

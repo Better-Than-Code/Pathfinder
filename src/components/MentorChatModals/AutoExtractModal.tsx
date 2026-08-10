@@ -46,12 +46,14 @@ export default function AutoExtractModal({
 
   return (
     <motion.div 
+      key="auto-extract-overlay"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="absolute inset-0 z-50 bg-white/80 backdrop-blur-md flex items-center justify-center p-4 md:p-6 overflow-y-auto"
     >
       <motion.div 
+         key="auto-extract-card"
          initial={{ scale: 0.95, opacity: 0 }}
          animate={{ scale: 1, opacity: 1 }}
          exit={{ scale: 0.95, opacity: 0 }}
@@ -83,7 +85,7 @@ export default function AutoExtractModal({
                   const text = isObj ? (goal as any).text : goal;
                   const isNew = isObj ? (goal as any).isNew : true;
                   return (
-                    <li key={idx} className={`leading-relaxed flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!isNew ? 'opacity-70' : ''}`}>
+                    <li key={`goal-${idx}-${text.slice(0, 15)}`} className={`leading-relaxed flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!isNew ? 'opacity-70' : ''}`}>
                       <span className="flex items-start gap-2 pt-0.5">
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isNew ? 'bg-emerald-500' : 'bg-natural-muted/40'}`} />
                         <span>{text}</span>
@@ -103,7 +105,7 @@ export default function AutoExtractModal({
               </h4>
               <div className="space-y-2 pl-1.5">
                 {autoExtracted.people.map((p, idx) => (
-                  <div key={idx} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!p.isNew ? 'opacity-70' : ''}`}>
+                  <div key={`person-${idx}-${p.name}`} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!p.isNew ? 'opacity-70' : ''}`}>
                     <div className="space-y-0.5 flex-1">
                       <span className="font-bold text-natural-heading">{p.name}</span>
                       <span className="text-natural-muted"> — {p.description}</span>
@@ -122,7 +124,7 @@ export default function AutoExtractModal({
               </h4>
               <div className="space-y-2 pl-1.5">
                 {autoExtracted.events.map((e, idx) => (
-                  <div key={idx} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!e.isNew ? 'opacity-70' : ''}`}>
+                  <div key={`event-${idx}-${e.title}`} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!e.isNew ? 'opacity-70' : ''}`}>
                     <div className="space-y-1 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-natural-heading">{e.title}</span>
@@ -148,7 +150,7 @@ export default function AutoExtractModal({
                   const text = isObj ? (habit as any).text : habit;
                   const isNew = isObj ? (habit as any).isNew : true;
                   return (
-                    <li key={idx} className={`leading-relaxed flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!isNew ? 'opacity-70' : ''}`}>
+                    <li key={`habit-${idx}-${text.slice(0, 15)}`} className={`leading-relaxed flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!isNew ? 'opacity-70' : ''}`}>
                       <span className="flex items-start gap-2 pt-0.5">
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isNew ? 'bg-emerald-500' : 'bg-natural-muted/40'}`} />
                         <span>{text}</span>
@@ -168,7 +170,7 @@ export default function AutoExtractModal({
               </h4>
               <div className="space-y-2.5 pl-1.5">
                 {autoExtracted.media.map((med, idx) => (
-                  <div key={idx} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-2 ${!med.isNew ? 'opacity-70' : ''}`}>
+                  <div key={`media-${idx}-${med.title}`} className={`text-sm flex items-start justify-between gap-3 border-b border-natural-border/5 pb-2 ${!med.isNew ? 'opacity-70' : ''}`}>
                     <div className="space-y-0.5 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {med.type === 'movie' || med.type === 'film' || med.type === 'show' ? <Film size={12} className="text-natural-muted shrink-0" /> : <BookOpen size={12} className="text-natural-muted shrink-0" />}
@@ -191,7 +193,7 @@ export default function AutoExtractModal({
               </h4>
               <div className="space-y-2 pl-1.5">
                 {autoExtracted.backstory.map((item, idx) => (
-                  <div key={idx} className={`text-sm bg-natural-sage/[0.03] border border-natural-border/30 p-2.5 rounded-2xl flex items-start justify-between gap-3 ${!item.isNew ? 'opacity-70' : ''}`}>
+                  <div key={`backstory-${idx}-${item.categoryType}`} className={`text-sm bg-natural-sage/[0.03] border border-natural-border/30 p-2.5 rounded-2xl flex items-start justify-between gap-3 ${!item.isNew ? 'opacity-70' : ''}`}>
                     <div className="space-y-1.5 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="text-[9px] font-black uppercase tracking-widest text-natural-sage bg-natural-sage/10 px-2 py-0.5 rounded-full inline-block">

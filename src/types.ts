@@ -12,6 +12,7 @@ export interface Child {
 }
 
 export interface UserDemographics {
+  name: string;
   age: string;
   profession: string;
   location: string;

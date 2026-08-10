@@ -115,19 +115,23 @@ export default function MentorChat({
   const [isMoodSelectorOpen, setIsMoodSelectorOpen] = useState(false);
   const [currentMoodId, setCurrentMoodId] = useState<string>(memoryService.getCurrentMood()?.content || "neutral");
   const [contextGapQuestion, setContextGapQuestion] = useState<string | null>(null);
+  const evaluatedMsgCountRef = useRef<number>(0);
 
-  // Automatically check for context gaps after mentor responds
+  // Automatically check for context gaps after mentor responds (ONCE per mentor response)
   useEffect(() => {
     if (!isLoading && messages.length >= 2 && messages[messages.length - 1].role === "mentor") {
-      if (!contextGapQuestion) {
+      if (evaluatedMsgCountRef.current !== messages.length) {
+        evaluatedMsgCountRef.current = messages.length;
         mentorService.identifyMissingContext(messages).then(q => {
           if (q) setContextGapQuestion(q);
+        }).catch(err => {
+          console.warn("Context gap evaluation skipped:", err);
         });
       }
     } else if (messages.length > 0 && messages[messages.length - 1].role === "user") {
       setContextGapQuestion(null);
     }
-  }, [isLoading, messages.length, contextGapQuestion]);
+  }, [isLoading, messages]);
   
   const renderBadge = (isNew: boolean | undefined) => {
     if (isNew === false) {
@@ -285,12 +289,13 @@ export default function MentorChat({
   };
 
   return (
-    <div className="flex flex-col h-[90vh] md:h-[calc(100vh-8rem)] max-w-7xl mx-auto card-natural overflow-hidden border-natural-border relative bg-natural-bg shadow-2xl">
+    <div className="flex flex-col h-[90vh] md:h-[calc(100vh-8rem)] w-full max-w-7xl min-w-0 mx-auto card-natural overflow-hidden border-natural-border relative bg-natural-bg shadow-2xl">
       {/* Mentor Hub Tab Switcher */}
       <div className="p-2 border-b border-natural-border bg-white/50 backdrop-blur-md z-30 relative group">
         <AnimatePresence>
           {showLeftTabs && (
             <motion.div 
+              key="mentor-left-fade"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -339,6 +344,7 @@ export default function MentorChat({
         <AnimatePresence>
           {showRightTabs && (
             <motion.div 
+              key="mentor-right-fade"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -414,6 +420,7 @@ export default function MentorChat({
 
       <AnimatePresence>
         <ConfirmationModal 
+          key="confirm-modal"
           pendingAction={pendingAction}
           setPendingAction={setPendingAction as any}
           isArchiving={isArchiving}
@@ -425,6 +432,7 @@ export default function MentorChat({
         />
 
         <AutoExtractModal
+          key="auto-extract-modal"
           autoExtracted={autoExtracted as any}
           setAutoExtracted={setAutoExtracted}
           setShowArchivedNote={setShowArchivedNote}
@@ -437,6 +445,7 @@ export default function MentorChat({
       <AnimatePresence>
         {deletedSession && (
           <motion.div 
+            key="deleted-session-toast"
             initial={{ opacity: 0, y: 50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 50 }}
@@ -451,6 +460,7 @@ export default function MentorChat({
 
         {showArchivedNote && (
           <motion.div 
+            key="archived-note-toast"
             initial={{ opacity: 0, y: 50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 50 }}

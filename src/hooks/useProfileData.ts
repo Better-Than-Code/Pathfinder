@@ -6,6 +6,7 @@ import { Role, Child, UserDemographics } from "../types";
 
 export function useProfileData() {
   const [demographics, setDemographics] = useState<UserDemographics>({ 
+    name: "",
     age: "", 
     profession: "", 
     location: "",
@@ -37,6 +38,7 @@ export function useProfileData() {
     const parsedProfile = parseProfileMemory(personal);
 
     setDemographics({
+      name: parsedProfile.name || "",
       age: parsedProfile.age || "",
       profession: parsedProfile.profession || "",
       location: parsedProfile.location || "",

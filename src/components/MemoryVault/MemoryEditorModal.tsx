@@ -266,7 +266,7 @@ export default function MemoryEditorModal({ setMemories }: MemoryEditorModalProp
                     >
                       {rankedSuggestions.map((book, idx) => (
                         <button
-                          key={idx}
+                          key={`book-sug-${idx}-${book.title}`}
                           onClick={() => {
                             setBookData({
                               title: book.title,

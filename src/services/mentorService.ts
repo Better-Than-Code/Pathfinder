@@ -12,9 +12,18 @@ export type { Attachment, MentorResponse };
  * Refactored & Modularized for Pathfinder Architecture (Phase 23)
  */
 export const mentorService = {
+  // Persona State Management
+  getActivePersona(): string {
+    return localStorage.getItem("pathfinder_active_persona") || "pathfinder_synthesis";
+  },
+
+  setActivePersona(personaId: string) {
+    localStorage.setItem("pathfinder_active_persona", personaId);
+  },
+
   // Opening Greeting
   getOpeningMessage() {
-    return cognitiveModules.getOpeningMessage();
+    return cognitiveModules.getOpeningMessage(this.getActivePersona());
   },
 
   // Core Advice API Gateway
@@ -46,7 +55,8 @@ export const mentorService = {
           prompt: enrichedPrompt,
           attachments,
           context,
-          searchWeb: !!webSearch
+          searchWeb: !!webSearch,
+          persona: this.getActivePersona()
         }),
         signal: combinedSignal
       });

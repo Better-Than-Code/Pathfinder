@@ -1,14 +1,21 @@
 import React from "react";
-import { Activity, Sun, Moon } from "lucide-react";
+import { Activity, Sun, Moon, Dumbbell } from "lucide-react";
 
 export interface RhythmsStepProps {
   coreValues: string; setCoreValues: (val: string) => void;
   energyCycles: string; setEnergyCycles: (val: string) => void;
   sleepHabits: string; setSleepHabits: (val: string) => void;
   dietaryPreferences: string; setDietaryPreferences: (val: string) => void;
+  workoutRhythm: string; setWorkoutRhythm: (val: string) => void;
 }
 
-export function RhythmsStep({ coreValues, setCoreValues, energyCycles, setEnergyCycles, sleepHabits, setSleepHabits, dietaryPreferences, setDietaryPreferences }: RhythmsStepProps) {
+export function RhythmsStep({
+  coreValues, setCoreValues,
+  energyCycles, setEnergyCycles,
+  sleepHabits, setSleepHabits,
+  dietaryPreferences, setDietaryPreferences,
+  workoutRhythm, setWorkoutRhythm
+}: RhythmsStepProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
@@ -16,27 +23,15 @@ export function RhythmsStep({ coreValues, setCoreValues, energyCycles, setEnergy
           <Activity size={20} />
         </div>
         <div>
-          <h2 className="text-2xl serif text-natural-heading">Life Rhythms & Values</h2>
-          <p className="text-xs text-natural-muted">Calibrating your energy, habits, and guiding elements.</p>
+          <h2 className="text-2xl serif text-natural-heading">Health & Life Rhythms</h2>
+          <p className="text-xs text-natural-muted">Calibrating your biological energy, sleep, movement, and nutrition.</p>
         </div>
       </div>
 
       <div className="space-y-4 pt-2">
-        <div className="space-y-1.5">
-          <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="coreValues">Core Guiding Values</label>
-          <textarea 
-            id="coreValues"
-            value={coreValues}
-            onChange={(e) => setCoreValues(e.target.value)}
-            placeholder="e.g. Deliberation, Freedom, Mental Clarity, Family, Mastery..." 
-            rows={2}
-            className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 p-4 rounded-2xl transition-all text-xs focus:outline-none resize-none"
-          />
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-natural-muted">Energy Window</span>
+            <span className="text-[10px] font-black uppercase tracking-widest text-natural-muted">Energy Window / Chronotype</span>
             <div className="flex flex-wrap gap-1.5">
               {[
                 { id: "Morning Lark", label: "Morning Lark", icon: <Sun size={12} /> },
@@ -61,30 +56,45 @@ export function RhythmsStep({ coreValues, setCoreValues, energyCycles, setEnergy
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="sleepHabits">Sleep Pattern Description</label>
+            <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="sleepHabits">Sleep & Recovery Pattern</label>
             <input 
               id="sleepHabits"
               type="text" 
               value={sleepHabits}
               onChange={(e) => setSleepHabits(e.target.value)}
-              placeholder="e.g. 7-8 hours, deep rest; light sleeper" 
+              placeholder="e.g. 7-8 hours, deep rest; 10:30pm sleep schedule" 
               className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-2.5 rounded-xl transition-all text-xs focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="dietary">Dietary / Body Fuel Preferences</label>
-          <input 
-            id="dietary"
-            type="text" 
-            value={dietaryPreferences}
-            onChange={(e) => setDietaryPreferences(e.target.value)}
-            placeholder="e.g. Plant-leaning, whole foods; intuitive eating" 
-            className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-2.5 rounded-xl transition-all text-xs focus:outline-none"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="workoutRhythm">Physical Activity & Movement</label>
+            <input 
+              id="workoutRhythm"
+              type="text" 
+              value={workoutRhythm}
+              onChange={(e) => setWorkoutRhythm(e.target.value)}
+              placeholder="e.g. 4x weekly resistance training, daily morning walks" 
+              className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-2.5 rounded-xl transition-all text-xs focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="dietary">Dietary Fuel Preferences</label>
+            <input 
+              id="dietary"
+              type="text" 
+              value={dietaryPreferences}
+              onChange={(e) => setDietaryPreferences(e.target.value)}
+              placeholder="e.g. Clean whole foods, high protein, Mediterranean leaning" 
+              className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-2.5 rounded-xl transition-all text-xs focus:outline-none"
+            />
+          </div>
         </div>
       </div>
     </div>
   );
 }
+

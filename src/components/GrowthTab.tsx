@@ -127,7 +127,7 @@ export default function GrowthTab() {
                 
                 <AnimatePresence mode="wait">
                   <motion.div
-                    key={recentInsights[currentInsightIndex].id}
+                    key={`insight-${recentInsights[currentInsightIndex]?.id || currentInsightIndex}`}
                     initial={{ opacity: 0, filter: "blur(4px)" }}
                     animate={{ opacity: 1, filter: "blur(0px)" }}
                     exit={{ opacity: 0, filter: "blur(4px)" }}
@@ -158,7 +158,7 @@ export default function GrowthTab() {
                 <div className="absolute bottom-6 flex gap-2">
                   {recentInsights.map((_, idx) => (
                     <div 
-                      key={idx} 
+                      key={`insight-dot-${idx}`} 
                       className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${idx === currentInsightIndex ? 'bg-natural-clay/40 w-3' : 'bg-natural-muted/10'}`} 
                     />
                   ))}

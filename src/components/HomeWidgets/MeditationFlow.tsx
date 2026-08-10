@@ -1,24 +1,22 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Compass, CheckCircle2, Clock, X } from "lucide-react";
+import { Compass, CheckCircle2, X } from "lucide-react";
 import { memoryService } from "../../services/memoryService";
 
 interface MeditationFlowProps {
   reflection: string;
   activeFocusId: string | null;
   onStartChat: (initialPrompt: string | null) => void;
-  handleSetFocus: (recurrence: "daily" | "weekly") => void;
+  handleSetFocus?: (recurrence: "daily" | "weekly") => void;
 }
 
 export default function MeditationFlow({
   reflection,
   activeFocusId,
-  onStartChat,
-  handleSetFocus
+  onStartChat
 }: MeditationFlowProps) {
   const [meditationInput, setMeditationInput] = useState<string>("");
   const [isMeditating, setIsMeditating] = useState(false);
-  const [showFocusMenu, setShowFocusMenu] = useState(false);
   const [isReflectionSubmitted, setIsReflectionSubmitted] = useState(false);
 
   const handleMeditationSend = () => {
@@ -50,7 +48,7 @@ export default function MeditationFlow({
             animate={{ opacity: 1, scale: 1 }}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-white text-[9px] font-bold uppercase tracking-wider border border-white/10"
           >
-            <Compass size={10} className="animate-spin-slow" /> Core Focus
+            <Compass size={10} className="animate-spin-slow" /> Active
           </motion.span>
         )}
       </div>
@@ -82,40 +80,6 @@ export default function MeditationFlow({
             >
               Meditate on This
             </motion.button>
-            <div className="relative">
-              <motion.button 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                onClick={() => setShowFocusMenu(!showFocusMenu)}
-                className="bg-white/20 text-white px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-widest shadow-sm hover:scale-105 transition-transform flex items-center gap-2"
-              >
-                <Clock size={14} /> Focus
-              </motion.button>
-              <AnimatePresence>
-                {showFocusMenu && (
-                  <motion.div 
-                    initial={{ opacity: 0, scale: 0.9, y: 10 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.9, y: 10 }}
-                    className="absolute bottom-full left-0 mb-3 z-50 w-40 bg-white rounded-2xl shadow-2xl overflow-hidden py-1 border border-natural-border"
-                  >
-                    <button 
-                      onClick={() => { handleSetFocus("daily"); setShowFocusMenu(false); }}
-                      className="w-full text-left px-4 py-3 text-[10px] font-black uppercase text-natural-muted hover:bg-natural-sage hover:text-white transition-colors"
-                    >
-                      Daily Recurring
-                    </button>
-                    <button 
-                      onClick={() => { handleSetFocus("weekly"); setShowFocusMenu(false); }}
-                      className="w-full text-left px-4 py-3 text-[10px] font-black uppercase text-natural-muted hover:bg-natural-sage hover:text-white transition-colors"
-                    >
-                      Weekly Recurring
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
           </div>
         ) : (
           <motion.div 

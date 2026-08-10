@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Send, Sparkles, Loader2, Paperclip, FileText, X, Archive, CheckCircle2, RefreshCcw, Brain, Globe, Link2 } from "lucide-react";
+import { Send, Sparkles, Loader2, Paperclip, FileText, X, Archive, CheckCircle2, RefreshCcw, Brain, Globe, Link2, Compass, HelpCircle, Eye, Shield, Users, ChevronDown, Zap } from "lucide-react";
 import { Tooltip } from "../Tooltip";
 import MessageBubble from "../MessageBubble";
 import { Message } from "../../App";
@@ -9,6 +9,25 @@ import { memoryService, Memory } from "../../services/memoryService";
 import { socialService } from "../../services/socialService";
 import { getMoodById, MOODS } from "../../constants";
 import { parseMentorResponse } from "../../utils/mentorParsing";
+
+const PERSONAS = [
+  { 
+    id: "classic_baseline", 
+    name: "Engine A: Classic Baseline", 
+    icon: Zap, 
+    title: "Original Unadorned Pathfinder Engine", 
+    description: "Standard baseline prompt focused purely on general life mentoring without persona overlays.",
+    badge: "Classic Baseline"
+  },
+  { 
+    id: "engine_b_council", 
+    name: "Engine B: Dynamic Council Engine", 
+    icon: Compass, 
+    title: "Auto-Context Multi-Mentor Ensemble", 
+    description: "Automatically analyzes conversation context to blend Socratic, Jungian, Stoic, Adlerian & Pathfinder mentors into a complete insight.",
+    badge: "Socratic • Jungian • Stoic • Adlerian • Pathfinder"
+  },
+];
 
 export interface DialogueTabProps {
   messages: Message[];
@@ -74,6 +93,57 @@ export default function DialogueTab(props: DialogueTabProps) {
   const [groundingNotification, setGroundingNotification] = useState<string | null>(null);
   const [isGroundingActive, setIsGroundingActive] = useState(false);
 
+  const handleContextGapSubmit = () => {
+    if (!contextAnswer.trim() || isLoading) return;
+    const answer = contextAnswer.trim();
+    const question = contextGapQuestion || "";
+
+    // Extract last substantive mentor message to resume thread
+    const mentorMsgs = messages.filter(m => m.role === "mentor" && m.content.trim().length > 0);
+    const lastMentorMsg = mentorMsgs.length > 0 ? mentorMsgs[mentorMsgs.length - 1].content : "";
+    const cleanLastMsg = lastMentorMsg.replace(/\[CORE_INSIGHT\]:[\s\S]*?(\n\n|$)/g, '').replace(/\[ANALYSIS\]:[\s\S]*/g, '').trim();
+
+    const formattedPrompt = `[CONTEXT UPDATE & THREAD RESUMPTION]:
+Detail Provided: "${answer}" (Regarding context query: "${question}")
+
+DIRECTIVE:
+1. Briefly acknowledge and integrate this context detail in 1 sentence.
+2. IMMEDIATELY loop back to resume the active discussion and answer/question you were asking prior to requesting context:
+"${cleanLastMsg.substring(0, 300)}"`;
+
+    onSend(formattedPrompt);
+    setContextAnswer("");
+    setContextGapQuestion(null);
+
+    // Trigger self-grounding asynchronously
+    setIsGroundingActive(true);
+    mentorService.resolveFoundationGap(question, answer)
+      .then((res) => {
+        if (res) {
+          handleGroundingResult(res);
+        }
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setIsGroundingActive(false));
+  };
+
+  const [activePersonaId, setActivePersonaId] = useState<string>(() => mentorService.getActivePersona());
+  const [isPersonaSelectorOpen, setIsPersonaSelectorOpen] = useState(false);
+
+  const activePersonaObj = PERSONAS.find(p => p.id === activePersonaId) || PERSONAS[0];
+  const PersonaIcon = activePersonaObj.icon;
+
+  const handleSelectPersona = (id: string) => {
+    mentorService.setActivePersona(id);
+    setActivePersonaId(id);
+    setIsPersonaSelectorOpen(false);
+    const selected = PERSONAS.find(p => p.id === id);
+    if (selected) {
+      setGroundingNotification(`Persona switched to: ${selected.name}`);
+      setTimeout(() => setGroundingNotification(null), 4000);
+    }
+  };
+
   const handleGroundingResult = (result: any) => {
     try {
       if (!result || result.category === "none") return;
@@ -127,12 +197,68 @@ export default function DialogueTab(props: DialogueTabProps) {
 
   return (
     <>
-      <div className="bg-natural-sub/20 px-6 py-3 border-b border-natural-border flex justify-between items-center">
+      <div className="bg-natural-sub/20 px-6 py-3 border-b border-natural-border flex justify-between items-center relative z-20">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-natural-sage animate-pulse" />
             <span className="text-[10px] uppercase font-bold tracking-widest text-natural-muted">Consultation</span>
           </div>
+
+          <div className="relative border-l border-natural-border/50 pl-4">
+            <button
+              onClick={() => setIsPersonaSelectorOpen(!isPersonaSelectorOpen)}
+              className="flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest text-natural-heading hover:text-natural-sage transition-colors py-1 px-2.5 bg-white/60 hover:bg-white rounded-full border border-natural-border/60 shadow-xs"
+            >
+              <PersonaIcon size={12} className="text-natural-sage" />
+              <span>{activePersonaObj.name}</span>
+              <ChevronDown size={10} className={`transition-transform duration-200 ${isPersonaSelectorOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            <AnimatePresence>
+              {isPersonaSelectorOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.95 }}
+                  className="absolute top-full left-4 mt-2 w-80 bg-white border border-natural-border/80 shadow-2xl rounded-2xl p-2.5 z-50 space-y-2"
+                >
+                  <div className="px-2.5 py-1 text-[9px] uppercase font-black tracking-widest text-natural-muted/80 flex items-center justify-between border-b border-natural-border/30 pb-1.5">
+                    <span>Select Intelligence Engine</span>
+                    <Sparkles size={10} className="text-natural-sage" />
+                  </div>
+
+                  {PERSONAS.map((p) => {
+                    const Icon = p.icon;
+                    const isSelected = p.id === activePersonaId || (p.id === "engine_b_council" && activePersonaId === "pathfinder_synthesis");
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => handleSelectPersona(p.id)}
+                        className={`w-full flex flex-col p-3 rounded-xl text-left transition-all ${isSelected ? 'bg-natural-sage/10 text-natural-sage font-bold border border-natural-sage/30' : 'hover:bg-natural-sub/50 text-natural-text border border-transparent'}`}
+                      >
+                        <div className="flex items-center justify-between w-full mb-1">
+                          <div className="flex items-center gap-2">
+                            <div className={`p-1.5 rounded-lg ${isSelected ? 'bg-natural-sage text-white' : 'bg-natural-sub text-natural-muted'}`}>
+                              <Icon size={12} />
+                            </div>
+                            <span className="text-xs font-bold text-natural-heading">{p.name}</span>
+                          </div>
+                          {isSelected && <CheckCircle2 size={14} className="text-natural-sage shrink-0" />}
+                        </div>
+                        <p className="text-[10px] text-natural-muted leading-relaxed font-normal mb-1.5">
+                          {p.description}
+                        </p>
+                        <div className="text-[9px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-md bg-natural-sub/60 text-natural-muted self-start">
+                          {p.badge}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           <Tooltip content="Reset consultation and start fresh" side="bottom">
             <motion.button 
               whileTap={{ scale: 0.95 }}
@@ -270,10 +396,10 @@ export default function DialogueTab(props: DialogueTabProps) {
         )}
       </AnimatePresence>
 
-      <div className="flex-1 overflow-y-auto p-1 md:p-4 space-y-6 scrollbar-hide">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-1 md:p-4 space-y-6 scrollbar-hide w-full max-w-full min-w-0">
         <AnimatePresence initial={false}>
           {messages.length > 0 && messages[messages.length - 1].role === "user" && !isLoading && (
-            <div className="flex justify-center mb-4">
+            <div key="deep-reflection-wrapper" className="flex justify-center mb-4">
               <Tooltip content="Trigger a structured strategic breakdown of current themes" side="top">
                 <motion.button
                   initial={{ opacity: 0, y: 10 }}
@@ -292,7 +418,7 @@ export default function DialogueTab(props: DialogueTabProps) {
             const hasAnalysis = parsed && parsed.analysis && parsed.analysis.length > 0;
             return (
               <MessageBubble 
-                key={`msg-${idx}-${m.timestamp || idx}`}
+                key={`msg-${m.role}-${m.timestamp || 0}-${idx}`}
                 message={m}
                 index={idx}
                 parsed={parsed}
@@ -368,73 +494,39 @@ export default function DialogueTab(props: DialogueTabProps) {
               initial={{ opacity: 0, y: 10, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="px-6 py-4 rounded-3xl bg-natural-sage/5 border border-natural-sage/20 flex gap-4 w-full shadow-sm"
+              className="px-4 md:px-6 py-4 rounded-3xl bg-natural-sage/5 border border-natural-sage/20 flex gap-3 md:gap-4 w-full max-w-full min-w-0 shadow-sm overflow-hidden"
             >
               <div className="w-8 h-8 rounded-full bg-natural-sage text-white flex items-center justify-center shrink-0">
                 <Brain size={14} />
               </div>
-              <div className="flex-1">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-natural-sage">Context Requested</span>
-                  <button onClick={() => setContextGapQuestion(null)} className="text-natural-muted hover:text-natural-text">
+              <div className="flex-1 min-w-0 overflow-hidden">
+                <div className="flex items-center justify-between mb-1 gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-natural-sage truncate">Context Requested</span>
+                  <button onClick={() => setContextGapQuestion(null)} className="text-natural-muted hover:text-natural-text shrink-0">
                     <X size={12} />
                   </button>
                 </div>
-                <p className="text-sm text-natural-heading leading-relaxed mb-3">
+                <p className="text-sm text-natural-heading leading-relaxed mb-3 break-words [word-break:break-word]">
                   {contextGapQuestion}
                 </p>
-                <div className="relative flex items-center">
+                <div className="relative flex items-center w-full min-w-0">
                   <input
                     type="text"
                     value={contextAnswer}
                     onChange={(e) => setContextAnswer(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && contextAnswer.trim() && !isLoading) {
+                      if (e.key === 'Enter') {
                         e.preventDefault();
-                        const answer = contextAnswer.trim();
-                        const question = contextGapQuestion || "";
-                        onSend(`[Context Update]: ${answer}`);
-                        setContextAnswer("");
-                        setContextGapQuestion(null);
-
-                        // Trigger self-grounding asynchronously
-                        setIsGroundingActive(true);
-                        mentorService.resolveFoundationGap(question, answer)
-                          .then((res) => {
-                            if (res) {
-                              handleGroundingResult(res);
-                            }
-                          })
-                          .catch((err) => console.error(err))
-                          .finally(() => setIsGroundingActive(false));
+                        handleContextGapSubmit();
                       }
                     }}
                     placeholder="Provide context to enrich the mentor's understanding..."
-                    className="w-full bg-white border border-natural-border/60 rounded-xl py-2 pl-3 pr-10 text-sm text-natural-heading placeholder:text-natural-muted/50 focus:outline-none focus:border-natural-sage/40 transition-colors"
+                    className="w-full bg-white border border-natural-border/60 rounded-xl py-2 pl-3 pr-10 text-sm text-natural-heading placeholder:text-natural-muted/50 focus:outline-none focus:border-natural-sage/40 transition-colors min-w-0"
                   />
                   <button
-                    onClick={() => {
-                      if (contextAnswer.trim() && !isLoading) {
-                        const answer = contextAnswer.trim();
-                        const question = contextGapQuestion || "";
-                        onSend(`[Context Update]: ${answer}`);
-                        setContextAnswer("");
-                        setContextGapQuestion(null);
-
-                        // Trigger self-grounding asynchronously
-                        setIsGroundingActive(true);
-                        mentorService.resolveFoundationGap(question, answer)
-                          .then((res) => {
-                            if (res) {
-                              handleGroundingResult(res);
-                            }
-                          })
-                          .catch((err) => console.error(err))
-                          .finally(() => setIsGroundingActive(false));
-                      }
-                    }}
+                    onClick={handleContextGapSubmit}
                     disabled={!contextAnswer.trim() || isLoading}
-                    className="absolute right-2 p-1.5 bg-natural-sage text-white rounded-lg disabled:opacity-50 transition-opacity"
+                    className="absolute right-2 p-1.5 bg-natural-sage text-white rounded-lg disabled:opacity-50 transition-opacity shrink-0"
                   >
                     {isGroundingActive ? (
                       <Loader2 size={12} className="animate-spin text-white" />
@@ -451,7 +543,7 @@ export default function DialogueTab(props: DialogueTabProps) {
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="p-2 border-t border-natural-border bg-natural-sub/30 space-y-2 relative">
+      <div className="p-2 border-t border-natural-border bg-natural-sub/30 space-y-2 relative min-w-0 max-w-full overflow-hidden">
         <AnimatePresence>
           {isResonanceOpen && resonanceMemories.length > 0 && (
             <motion.div 
@@ -495,7 +587,7 @@ export default function DialogueTab(props: DialogueTabProps) {
               {attachments.map((att, idx) => {
                 const isImage = att.mimeType.startsWith('image/');
                 return (
-                  <div key={idx} className="relative group rounded-xl overflow-hidden shadow-sm border border-natural-border bg-white flex-shrink-0" style={{ width: '70px', height: '70px' }}>
+                  <div key={`att-${idx}-${att.name || 'file'}`} className="relative group rounded-xl overflow-hidden shadow-sm border border-natural-border bg-white flex-shrink-0" style={{ width: '70px', height: '70px' }}>
                     {isImage ? (
                       <img src={`data:${att.mimeType};base64,${att.data}`} alt={att.name || "Attachment"} className="w-full h-full object-cover" />
                     ) : (

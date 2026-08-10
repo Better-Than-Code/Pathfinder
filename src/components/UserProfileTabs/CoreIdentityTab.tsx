@@ -125,7 +125,7 @@ export default function CoreIdentityTab({
   };
 
   return (
-    <div className="max-w-3xl space-y-6 md:space-y-8 animate-fade-in">
+    <div className="w-full max-w-3xl space-y-6 md:space-y-8 animate-fade-in">
       <section className="space-y-4 md:space-y-6">
         <div className="flex justify-between items-center group px-1">
           <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Core Identity Architecture</h3>
@@ -141,6 +141,15 @@ export default function CoreIdentityTab({
           {/* CORE IDENTITY CARD */}
           <div className={`card-natural p-5 sm:p-8 transition-all duration-500 rounded-2xl md:rounded-3xl ${isEditingDemographics ? "ring-2 ring-natural-clay/20 bg-white shadow-xl" : "bg-white/50 border-natural-border/30"}`}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6 md:gap-y-8 animate-fade-in">
+              <div className="space-y-1 md:col-span-2 pb-2 border-b border-natural-border/20">
+                <label className="text-[8px] uppercase tracking-[0.2em] font-black text-natural-muted/60 font-mono">Preferred Call Name (Identity Anchor)</label>
+                {isEditingDemographics ? (
+                  <input type="text" className="w-full bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-xl serif text-natural-heading font-medium" value={demographics.name} onChange={e => setDemographics(prev => ({ ...prev, name: e.target.value }))} placeholder="e.g. Alex, Morgan, Sam" />
+                ) : (
+                  <p className="text-2xl serif font-semibold text-natural-heading">{demographics.name || <span className="text-natural-muted/30 italic text-lg">Not specified</span>}</p>
+                )}
+              </div>
+
               <div className="space-y-1">
                 <label className="text-[8px] uppercase tracking-[0.2em] font-black text-natural-muted/60 font-mono">Chronicle (Age)</label>
                 {isEditingDemographics ? (
@@ -552,7 +561,7 @@ export default function CoreIdentityTab({
 
                               return (
                                 <div 
-                                  key={item.id}
+                                  key={`habit-item-${item.id || ''}-${item.content.slice(0, 10)}`}
                                   className={`p-4 rounded-xl border transition-all duration-300 shadow-sm relative group flex flex-col justify-between ${cardStyles.bg}`}
                                 >
                                   <div>

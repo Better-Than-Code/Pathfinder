@@ -106,6 +106,7 @@ export default function DailyBriefing({ onStartChat }: DailyBriefingProps) {
       <AnimatePresence>
         {isNewsVisible && (
           <motion.div 
+            key="news-container"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -124,7 +125,7 @@ export default function DailyBriefing({ onStartChat }: DailyBriefingProps) {
               </div>
             ) : (
               news.map((item, idx) => (
-                <div key={idx} className="group hover:bg-natural-sub/20 transition-colors">
+                <div key={`news-${idx}-${item.title || ''}`} className="group hover:bg-natural-sub/20 transition-colors">
                   <div 
                     className="p-6 cursor-pointer"
                     onClick={() => setExpandedNewsIndex(expandedNewsIndex === idx ? null : idx)}
@@ -140,6 +141,7 @@ export default function DailyBriefing({ onStartChat }: DailyBriefingProps) {
                   <AnimatePresence>
                     {expandedNewsIndex === idx && (
                       <motion.div 
+                        key={`news-expand-${idx}`}
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}

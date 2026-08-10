@@ -57,6 +57,15 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
 - **Decision:** Implement native Kotlin/Jetpack Compose codebase under `/android` with Room DB (`AppDatabase`, DAOs, Entities), ViewModels (`ReflectViewModel`, `MentorChatViewModel`, `MemoryVaultViewModel`, `FoundationViewModel`, `GrowthViewModel`), Gemini Kotlin SDK, and Material 3 screens (`ReflectScreen`, `MentorChatScreen`, `MemoryVaultScreen`, `FoundationScreen`, `GrowthScreen`).
 - **Rationale:** Provides 100% 1:1 Kotlin source code directly inside the repository for native compilation, Android Studio development, and seamless native porting.
 
+### ADR 008: Algorithmic & Zero-Token Optimization Engine
+- **Decision:** Replace non-generative AI calls with deterministic algorithms and lightweight heuristics:
+  1. **Daily Socratic Reflection (`cognitiveModules.ts`):** Replaced daily reflection prompt LLM generation with a date-seeded Stoic/Socratic quote bank.
+  2. **Search Query Refinement (`thoughtEngine.ts`):** Replaced LLM query generator with an algorithmic NLP keyword extraction pipeline.
+  3. **Document & Web Summarization (`thoughtEngine.ts`):** Replaced LLM summarization with an Extractive Text Summarization algorithm (frequency + lead-paragraph scoring).
+  4. **Opening Greeting (`thoughtEngine.ts`):** Replaced LLM greeting generation with a context-aware template engine.
+  5. **Multi-Model Fallback Chain (`geminiClient.ts`):** Expanded model fallback array to include `gemini-2.5-flash-lite` and `gemini-2.0-flash-lite` so rate-limited requests failover into unexhausted Lite quota buckets automatically.
+- **Rationale:** Eliminates thousands of redundant API token requests daily, provides 0ms instant response latency for utility tasks, and reserves LLM inference strictly for deep philosophical mentor dialogue.
+
 ---
 
 ## 3. Sprint History & Milestones
@@ -68,17 +77,19 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
 | **Phase 12-15** | Borderless Journal UX Overhaul, Minimalist Cards & Floating Controls | ✅ Complete |
 | **Phase 16** | Global `Cmd+K` Omnibox & Identity Data Portability Engine | ✅ Complete |
 | **Phase 17-18** | Narrative Growth Summaries, Organic Charting, & Living Chronicle Timeline | ✅ Complete |
+| **Phase 19** | **Cognitive Association Graph:** Multi-dimensional memory linking with radial context traversal | ✅ Complete |
 | **Phase 20-21** | Native Android APK Build Pipeline & Automated Release Update System | ✅ Complete |
 | **Phase 22** | UI Modularization Sprint & Complete Screen/Function Catalog Documentation | ✅ Complete |
 | **Phase 23** | Mentor Engine Modularization Sprint & Comprehensive Engine Specification | ✅ Complete |
 | **Phase 24** | Android Porting Specification, Room DB Schemas & Master GitHub Migration Prompt | ✅ Complete |
 | **Phase 25** | Native Android Kotlin/Jetpack Compose Source Codebase (`/android`) | ✅ Complete |
+| **Phase 26** | **Token Savings Sprint:** Implemented Zero-Token Algorithmic Refinement, Date-Seeded Reflections & Extractive Summarization | ✅ Complete |
 
 ---
 
 ## 4. V2 Backlog & Future Vision
 
-1. **Cognitive Association Graph (Phase 19):** Multi-dimensional memory linking with radial context traversal.
+1. **Philosophical Mentor Persona & Voice Alignment:** System-wide prompt tuning in `server.ts` and `cognitiveModules.ts` to embody a wise, authoritative yet warm, trusted partner persona drawing from classic psychologists and foundational thinkers.
 2. **Encrypted Cloud Sync:** Optional end-to-end encrypted backup to private cloud buckets.
 3. **Real-time Voice Mode:** Low-latency conversational audio interface using Web Audio API.
 

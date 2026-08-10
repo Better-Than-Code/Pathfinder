@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef, useContext } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Shield, CheckCircle2, Download, Upload, Trash2, HardDrive, Smartphone, RefreshCw, Sparkles } from "lucide-react";
+import { Shield, CheckCircle2, Download, Upload, Trash2, HardDrive } from "lucide-react";
 import { useProfileData } from "../hooks/useProfileData";
 import { memoryService } from "../services/memoryService";
 import { socialService, Person } from "../services/socialService";
-import { useUpdateChecker } from "../hooks/useUpdateChecker";
 import { AckContext } from "../App";
 import CoreIdentityTab from "./UserProfileTabs/CoreIdentityTab";
 import MissionTab from "./UserProfileTabs/MissionTab";
@@ -46,7 +45,6 @@ export default function UserProfile() {
 
   const triggerAck = useContext(AckContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { manifest, isChecking, hasUpdate, checkNow, markInstalled } = useUpdateChecker();
 
   const handleExport = () => {
     const data = {
@@ -163,7 +161,7 @@ export default function UserProfile() {
         .join("; ");
 
       // Save full compiled chronicle inside [HISTORY] for backwards compatibility
-      const personalContent = `Age: ${demographics.age || ""}\nProfession: ${demographics.profession || ""}\nLocation: ${demographics.location || ""}\nRelationship: ${demographics.relationship || ""}\nSpouseName: ${demographics.spouseName || ""}\nSpouseRole: ${demographics.spouseRole || ""}\nHasChildren: ${demographics.hasChildren || false}\nChildrenCount: ${demographics.childrenCount || ""}\nChildrenList: ${JSON.stringify(safeChildrenList)}\nRoles: ${JSON.stringify(safeRoles)}\nMissionStatement: ${missionStatement || ""}\nVisionShort: ${vision.shortTerm || ""}\nVisionLong: ${vision.longTerm || ""}\nCoreValues: ${demographics.coreValues || ""}\nDietaryPreferences: ${demographics.dietaryPreferences || ""}\nSleepHabits: ${demographics.sleepHabits || ""}\nEnergyCycles: ${demographics.energyCycles || ""}\nPersonalityType: ${demographics.personalityType || ""}\nSocialLandscape: ${socialString}\n\n[HISTORY]\n[EARLY_LIFE]\n${earlyLife || ""}\n\n[RECENT_EVENTS]\n${JSON.stringify(recentEvents)}`;
+      const personalContent = `Name: ${demographics.name || ""}\nAge: ${demographics.age || ""}\nProfession: ${demographics.profession || ""}\nLocation: ${demographics.location || ""}\nRelationship: ${demographics.relationship || ""}\nSpouseName: ${demographics.spouseName || ""}\nSpouseRole: ${demographics.spouseRole || ""}\nHasChildren: ${demographics.hasChildren || false}\nChildrenCount: ${demographics.childrenCount || ""}\nChildrenList: ${JSON.stringify(safeChildrenList)}\nRoles: ${JSON.stringify(safeRoles)}\nMissionStatement: ${missionStatement || ""}\nVisionShort: ${vision.shortTerm || ""}\nVisionLong: ${vision.longTerm || ""}\nCoreValues: ${demographics.coreValues || ""}\nDietaryPreferences: ${demographics.dietaryPreferences || ""}\nSleepHabits: ${demographics.sleepHabits || ""}\nEnergyCycles: ${demographics.energyCycles || ""}\nPersonalityType: ${demographics.personalityType || ""}\nSocialLandscape: ${socialString}\n\n[HISTORY]\n[EARLY_LIFE]\n${earlyLife || ""}\n\n[RECENT_EVENTS]\n${JSON.stringify(recentEvents)}`;
 
       const memories = memoryService.getMemories();
       const personalId = memories.find(m => m.category === "personal" && (m.subCategory === "Profile" || (m.content.includes("Age:") && !m.tags?.includes("habit"))))?.id || Math.random().toString(36).substr(2, 9);
@@ -196,26 +194,27 @@ export default function UserProfile() {
   };
 
   return (
-    <div className="space-y-8 md:space-y-16 pb-12 md:pb-24">
-      <header className="space-y-4 md:space-y-6 pt-2 md:pt-4 pb-6 md:pb-12 relative flex justify-between items-start">
+    <div className="w-full max-w-full overflow-x-hidden space-y-8 md:space-y-16 pb-12 md:pb-24">
+      <header className="pt-2 md:pt-4 pb-6 md:pb-12 relative flex flex-col lg:flex-row lg:items-end justify-between gap-6 w-full max-w-full">
         <div className="absolute bottom-0 left-0 w-full h-[1px] bg-natural-border opacity-20" />
-        <div className="space-y-4">
+        <div className="space-y-3 max-w-xl">
           <div className="flex items-center gap-2 text-natural-clay">
             <Shield size={14} className="fill-current/10" />
             <span className="text-[10px] uppercase tracking-[0.3em] font-black">Identity Vault</span>
           </div>
           <h2 className="text-4xl sm:text-5xl md:text-7xl serif text-natural-heading italic leading-tight">Foundation</h2>
-          <p className="max-w-xl text-natural-muted text-xs leading-relaxed opacity-80">
+          <p className="text-natural-muted text-xs leading-relaxed opacity-80">
             This is your private core—the fundamental truths that ground your mentorship. 
             These memories are immutable anchors for your Path.
           </p>
         </div>
         
         {/* Navigation Tabs */}
-        <div className="relative group px-1">
+        <div className="relative group w-full lg:w-auto max-w-full overflow-hidden shrink-0">
           <AnimatePresence>
             {showLeftScroll && (
               <motion.div 
+                key="user-profile-left-fade"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -233,7 +232,7 @@ export default function UserProfile() {
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap flex-none ${
+                className={`px-4 sm:px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap flex-none ${
                   activeTab === tab 
                     ? "bg-natural-heading text-white shadow-lg" 
                     : "text-natural-muted hover:text-natural-heading"
@@ -247,6 +246,7 @@ export default function UserProfile() {
           <AnimatePresence>
             {showRightScroll && (
               <motion.div 
+                key="user-profile-right-fade"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -344,6 +344,7 @@ export default function UserProfile() {
         <AnimatePresence>
           {showSuccess && (
             <motion.div 
+              key="user-profile-toast"
               initial={{ opacity: 0, scale: 0.9, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 10 }}
@@ -369,97 +370,6 @@ export default function UserProfile() {
               When you edit these, your mentor's subsequent advice will immediately adjust to the new context. 
               Be radical with your honesty here—the more accurate the Foundation, the more piercing the guidance.
             </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Android Application & APK Update Engine */}
-      <div className="pt-8 space-y-6">
-        <h4 className="text-[10px] uppercase font-black tracking-[0.2em] text-emerald-800 border-b border-emerald-900/10 pb-2 flex items-center justify-between">
-          <span className="flex items-center gap-1.5"><Smartphone size={13} /> Android App & Continuous Release System</span>
-          <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">Android & Motorola Ready</span>
-        </h4>
-
-        {/* Motorola / Android Native PWA & Capacitor Export Section */}
-        <div className="bg-emerald-900/10 p-5 rounded-2xl border border-emerald-800/20 space-y-4">
-          <div className="flex items-center gap-2">
-            <Sparkles size={16} className="text-emerald-700" />
-            <h5 className="text-xs font-bold text-natural-heading">Android Native Integration (Motorola XT2513V)</h5>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            <div className="bg-white/60 p-4 rounded-xl border border-emerald-900/10 space-y-2">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">Method 1: Google WebAPK (Instant)</span>
-              <p className="text-[11px] text-natural-muted leading-relaxed">
-                Instantly generates a native Android app on your Motorola via Google Play Services:
-              </p>
-              <ol className="text-[11px] text-natural-muted space-y-1 pl-4 list-decimal">
-                <li>Open Pathfinder in <strong>Chrome</strong> on your Motorola XT2513V.</li>
-                <li>Tap <strong>⋮ (Menu)</strong> in top right.</li>
-                <li>Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.</li>
-              </ol>
-            </div>
-
-            <div className="bg-white/60 p-4 rounded-xl border border-emerald-900/10 space-y-2">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">Method 2: Capacitor Native APK Build</span>
-              <p className="text-[11px] text-natural-muted leading-relaxed">
-                We've configured <code>@capacitor/android</code> and <code>capacitor.config.json</code> in this repository:
-              </p>
-              <ul className="text-[11px] text-natural-muted space-y-1 pl-4 list-disc">
-                <li>Export project via <strong>Settings &gt; Export to GitHub / ZIP</strong>.</li>
-                <li>Run <code>npx cap add android</code> &amp; <code>npx cap open android</code> to compile native APK in Android Studio.</li>
-              </ul>
-            </div>
-          </div>
-
-          <p className="text-[11px] text-emerald-800 font-medium italic">
-            Both pathways produce a standalone, full-screen Android app with your custom launcher icon, offline persistence, and native window handling on your Motorola device.
-          </p>
-        </div>
-
-        <div className="bg-emerald-900/5 p-6 md:p-8 rounded-[2rem] border border-emerald-900/10 flex flex-col md:flex-row gap-6 justify-between items-center">
-          <div className="space-y-2 text-center md:text-left flex-1">
-            <div className="flex items-center justify-center md:justify-start gap-2">
-              <h5 className="text-sm font-bold text-natural-heading serif italic">Pathfinder Release Package Archive</h5>
-              {hasUpdate && (
-                <span className="text-[10px] bg-emerald-700 text-white font-bold px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
-                  New Build Ready
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-natural-muted leading-relaxed max-w-sm mx-auto md:mx-0">
-              {manifest ? (
-                <>Version {manifest.version} • Built {new Date(manifest.buildTime).toLocaleDateString()} at {new Date(manifest.buildTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {(manifest.sizeBytes / (1024 * 1024)).toFixed(2)} MB</>
-              ) : (
-                "Full web distribution archive packaged with Android metadata manifest."
-              )}
-            </p>
-            {manifest?.sha256 && (
-              <p className="text-[10px] font-mono text-natural-muted/60 truncate max-w-xs mx-auto md:mx-0">
-                SHA256: {manifest.sha256.substring(0, 20)}...
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
-            <button
-              onClick={() => checkNow()}
-              disabled={isChecking}
-              className="flex items-center gap-2 px-4 py-2 bg-white text-emerald-900 border border-emerald-800/20 rounded-full text-[10px] uppercase tracking-widest font-black hover:bg-emerald-50 transition-colors"
-            >
-              <RefreshCw size={12} className={isChecking ? "animate-spin" : ""} />
-              {isChecking ? "Checking..." : "Check for Updates"}
-            </button>
-
-            <a
-              href="/download/apk"
-              download="pathfinder-release.apk"
-              onClick={markInstalled}
-              className="flex items-center gap-2 px-5 py-2.5 bg-emerald-700 text-white rounded-full text-[10px] uppercase tracking-widest font-black hover:bg-emerald-800 transition-colors shadow-sm"
-              title="Download latest release archive package"
-            >
-              <Download size={14} /> Download Package Archive
-            </a>
           </div>
         </div>
       </div>

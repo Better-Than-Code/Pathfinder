@@ -19,7 +19,7 @@ export default function MissionTab({
   handleSave, missionError
 }: MissionTabProps) {
   return (
-    <div className="max-w-4xl mx-auto py-6 md:py-12 px-2 md:px-4 space-y-12 md:space-y-24">
+    <div className="w-full max-w-4xl mx-auto py-6 md:py-12 px-1 md:px-4 space-y-12 md:space-y-24">
       <section className="space-y-6 md:space-y-12">
         <div className="flex flex-col md:flex-row justify-between items-center gap-6 pb-6 relative">
           <div className="absolute bottom-0 left-0 w-full h-[1px] bg-natural-border/20" />

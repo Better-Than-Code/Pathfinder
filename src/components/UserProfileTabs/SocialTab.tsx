@@ -45,7 +45,7 @@ export default function SocialTab({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 md:space-y-12 animate-fade-in">
+    <div className="w-full max-w-4xl mx-auto space-y-6 md:space-y-12 animate-fade-in">
       <section className="space-y-4 md:space-y-6">
         <div className="flex justify-between items-center group px-1">
           <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Primary Connections</h3>
@@ -201,6 +201,7 @@ export default function SocialTab({
             <AnimatePresence>
               {showLeftSocial && (
                 <motion.div 
+                  key="left-social-fade"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
@@ -230,6 +231,7 @@ export default function SocialTab({
             <AnimatePresence>
               {showRightSocial && (
                 <motion.div 
+                  key="right-social-fade"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
@@ -248,9 +250,9 @@ export default function SocialTab({
               return true;
             })
             .sort((a, b) => b.importance - a.importance)
-            .map((person) => (
+            .map((person, idx) => (
             <div 
-              key={person.id} 
+              key={`person-${person.id || idx}-${idx}`} 
               onClick={() => setSelectedPerson(person)}
               className="bg-white/40 hover:bg-white p-6 rounded-3xl shadow-[0_4px_20px_rgba(0,0,0,0.02)] hover:shadow-2xl ring-1 ring-transparent hover:ring-natural-clay/10 transition-all duration-300 group relative overflow-hidden cursor-pointer flex flex-col justify-between min-h-[148px] animate-fade-in"
             >
@@ -348,8 +350,9 @@ export default function SocialTab({
 
       <AnimatePresence>
         {selectedPerson && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div key="selected-person-modal-wrapper" className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <motion.div 
+              key="person-modal-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -357,6 +360,7 @@ export default function SocialTab({
               className="absolute inset-0 bg-natural-heading/60 backdrop-blur-md"
             />
             <motion.div 
+              key="person-modal-card"
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}

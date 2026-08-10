@@ -18,10 +18,12 @@ import {
   Award
 } from "lucide-react";
 import { memoryService } from "../services/memoryService";
+import { socialService } from "../services/socialService";
 import { Child, Role } from "../types";
 import { IdentityStep } from "./OnboardingSteps/IdentityStep";
 import { RhythmsStep } from "./OnboardingSteps/RhythmsStep";
-import { RelationshipsStep } from "./OnboardingSteps/RelationshipsStep";
+import { RelationshipsStep, InnerContact } from "./OnboardingSteps/RelationshipsStep";
+import { MilestonesStep } from "./OnboardingSteps/MilestonesStep";
 import { VisionStep } from "./OnboardingSteps/VisionStep";
 import { WisdomStep } from "./OnboardingSteps/WisdomStep";
 
@@ -32,9 +34,10 @@ interface OnboardingProps {
 // Visual layout categories for step tracking
 const STEPS = [
   { id: "welcome", title: "Begin the Journey" },
-  { id: "identity", title: "Identity Anchor" },
+  { id: "identity", title: "Identity & Origin" },
   { id: "rhythms", title: "Life Rhythms" },
   { id: "relationships", title: "Social Landscape" },
+  { id: "milestones", title: "Chronicle & Epochs" },
   { id: "vision", title: "North Star & Legacy" },
   { id: "wisdom", title: "Philosophical Echoes" },
   { id: "finish", title: "Attunement Complete" }
@@ -44,16 +47,19 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
   const [currentStep, setCurrentStep] = useState(0);
 
   // Demographics / Identity State
+  const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [profession, setProfession] = useState("");
   const [location, setLocation] = useState("");
   const [personalityType, setPersonalityType] = useState("");
+  const [earlyLife, setEarlyLife] = useState("");
 
   // Lifestyle & Energy State
   const [coreValues, setCoreValues] = useState("");
-  const [energyCycles, setEnergyCycles] = useState("");
+  const [energyCycles, setEnergyCycles] = useState("Morning Lark");
   const [sleepHabits, setSleepHabits] = useState("");
   const [dietaryPreferences, setDietaryPreferences] = useState("");
+  const [workoutRhythm, setWorkoutRhythm] = useState("");
 
   // Relationship & Family State
   const [relationship, setRelationship] = useState("Single");
@@ -62,6 +68,12 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
   const [hasChildren, setHasChildren] = useState(false);
   const [childrenCount, setChildrenCount] = useState("");
   const [childrenList, setChildrenList] = useState<Child[]>([]);
+  const [innerCircle, setInnerCircle] = useState<InnerContact[]>([]);
+
+  // Chronicle & Epoch Milestone State
+  const [milestoneTitle, setMilestoneTitle] = useState("");
+  const [milestoneYear, setMilestoneYear] = useState("");
+  const [milestoneDescription, setMilestoneDescription] = useState("");
 
   // Core Vision State
   const [missionStatement, setMissionStatement] = useState("");
@@ -70,6 +82,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
 
   // Wisdom & Influences State
   const [influences, setInfluences] = useState("");
+  const [dailyCode, setDailyCode] = useState("");
 
   const step = STEPS[currentStep];
 
@@ -87,9 +100,6 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
     }
   };
 
-  
-  
-  
   const finalize = () => {
     try {
       // 1. Compile demographic / profile state matching UserProfile schema string
@@ -137,7 +147,15 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
         priorities: ["Anchor mind in self-reflection", "Honour organic sleep and energy shifts"]
       });
 
-      const personalContent = `Age: ${age || ""}\nProfession: ${profession || ""}\nLocation: ${location || ""}\nRelationship: ${relationship || ""}\nSpouseName: ${spouseName || ""}\nSpouseRole: ${spouseRole || ""}\nHasChildren: ${hasChildren || false}\nChildrenCount: ${childrenCount || ""}\nChildrenList: ${JSON.stringify(childrenList)}\nRoles: ${JSON.stringify(defaultRoles)}\nMissionStatement: ${missionStatement || ""}\nVisionShort: ${visionShort || ""}\nVisionLong: ${visionLong || ""}\nCoreValues: ${coreValues || ""}\nDietaryPreferences: ${dietaryPreferences || ""}\nSleepHabits: ${sleepHabits || ""}\nEnergyCycles: ${energyCycles || ""}\nSocialLandscape: ${socialString}\n\n[HISTORY]\n[EARLY_LIFE]\n\n\n[RECENT_EVENTS]\n[]`;
+      // Construct recent events array if milestone provided
+      const recentEvents = milestoneTitle ? [{
+        id: Math.random().toString(36).substr(2, 9),
+        date: milestoneYear || new Date().getFullYear().toString(),
+        title: milestoneTitle,
+        description: milestoneDescription
+      }] : [];
+
+      const personalContent = `Name: ${name || ""}\nAge: ${age || ""}\nProfession: ${profession || ""}\nLocation: ${location || ""}\nPersonalityType: ${personalityType || ""}\nRelationship: ${relationship || ""}\nSpouseName: ${spouseName || ""}\nSpouseRole: ${spouseRole || ""}\nHasChildren: ${hasChildren || false}\nChildrenCount: ${childrenCount || ""}\nChildrenList: ${JSON.stringify(childrenList)}\nRoles: ${JSON.stringify(defaultRoles)}\nMissionStatement: ${missionStatement || ""}\nVisionShort: ${visionShort || ""}\nVisionLong: ${visionLong || ""}\nCoreValues: ${coreValues || ""}\nDietaryPreferences: ${dietaryPreferences || ""}\nSleepHabits: ${sleepHabits || ""}\nEnergyCycles: ${energyCycles || ""}\nSocialLandscape: ${socialString}\n\n[HISTORY]\n[EARLY_LIFE]\n${earlyLife || ""}\n\n[RECENT_EVENTS]\n${JSON.stringify(recentEvents)}`;
 
       // Find if we already have it first to prevent duplicates
       const memories = memoryService.getMemories();
@@ -149,12 +167,75 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
         memoryService.saveMemory(personalContent, "personal", ["profile"], "Profile");
       }
 
-      // 2. Save individual influences to legacy wisdom section if written
-      if (influences.trim()) {
-        memoryService.saveMemory(`Onboarding Echoes & Influences: ${influences}`, "wisdom", ["inspiration", "books"]);
+      // Seed individual Knowledge Vault memories across all categories:
+      if (workoutRhythm || sleepHabits || dietaryPreferences) {
+        memoryService.saveMemory(
+          `Health & Vitality Rhythms: Energy Window - ${energyCycles || "Standard"}. Movement: ${workoutRhythm || "Not specified"}. Sleep: ${sleepHabits || "Not specified"}. Nutrition: ${dietaryPreferences || "Not specified"}.`,
+          "journal",
+          ["health", "rhythms"]
+        );
       }
 
-      // Target legacy key settings
+      if (milestoneTitle) {
+        memoryService.saveMemory(
+          `Defining Milestone (${milestoneYear || "Recent"}): ${milestoneTitle} — ${milestoneDescription}`,
+          "lesson",
+          ["milestones", "epoch"]
+        );
+      }
+
+      if (visionShort || visionLong) {
+        memoryService.saveMemory(
+          `Horizons & Vision: Short-term Goal (6-12m): ${visionShort || "In progress"}. Long-term Legacy (10y): ${visionLong || "In progress"}.`,
+          "goal",
+          ["vision", "north-star"]
+        );
+      }
+
+      if (coreValues || dailyCode) {
+        memoryService.saveMemory(
+          `Philosophical Core: Values — ${coreValues || "Integrity"}. Daily Rule — ${dailyCode || "Stay present."}`,
+          "wisdom",
+          ["values", "philosophy"]
+        );
+      }
+
+      if (influences.trim()) {
+        memoryService.saveMemory(
+          `Influential Books & Literature: ${influences}`,
+          "book",
+          ["inspiration", "literature", "authors"]
+        );
+      }
+
+      // Seed Social Circle using socialService
+      if (relationship !== "Single" && spouseName.trim()) {
+        socialService.addPerson({
+          name: spouseName.trim(),
+          tag: "family",
+          yearsKnown: 5,
+          frequency: 10,
+          importance: 10,
+          roleInLife: spouseRole || "Partner & Anchor",
+          familyRole: "Spouse",
+          context: "Partner defined during onboarding"
+        });
+      }
+
+      innerCircle.forEach(person => {
+        if (person.name.trim()) {
+          socialService.addPerson({
+            name: person.name.trim(),
+            tag: person.tag,
+            yearsKnown: 3,
+            frequency: 7,
+            importance: 8,
+            roleInLife: person.roleInLife || "Inner circle confidant",
+            context: "Added during onboarding"
+          });
+        }
+      });
+
       localStorage.setItem("pathfinder_onboarding_completed", "true");
       onComplete();
     } catch (err) {
@@ -171,7 +252,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
         <div className="absolute top-0 left-0 right-0 h-1.5 flex gap-1 z-10">
           {STEPS.map((_, idx) => (
             <div 
-              key={idx}
+              key={`step-dot-${idx}`}
               className={`flex-1 transition-all duration-500 ${idx <= currentStep ? "bg-natural-sage" : "bg-natural-sub"}`}
             />
           ))}
@@ -211,149 +292,27 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                 </div>
               )}
 
-              {/* STAGE 1: Profile Demographics */}
+              {/* STAGE 1: Profile Demographics & Origin */}
               {step.id === "identity" && (
-                <div className="space-y-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-natural-clay/10 text-natural-clay rounded-xl flex items-center justify-center shrink-0">
-                      <User size={20} />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl serif text-natural-heading">Who are you today?</h2>
-                      <p className="text-xs text-natural-muted font-sans">Anchoring your primary context so Pathfinder addresses you correctly.</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="age">Age</label>
-                      <input 
-                        id="age"
-                        type="text" 
-                        value={age}
-                        onChange={(e) => setAge(e.target.value)}
-                        placeholder="e.g. 34" 
-                        className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-3 rounded-xl transition-all text-sm focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="profession">Profession or Focus</label>
-                      <input 
-                        id="profession"
-                        type="text" 
-                        value={profession}
-                        onChange={(e) => setProfession(e.target.value)}
-                        placeholder="e.g. Architect, Student, parent" 
-                        className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-3 rounded-xl transition-all text-sm focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="location">Current Location</label>
-                      <input 
-                        id="location"
-                        type="text" 
-                        value={location}
-                        onChange={(e) => setLocation(e.target.value)}
-                        placeholder="e.g. Chicago, IL" 
-                        className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-3 rounded-xl transition-all text-sm focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="personality">Personality Type or Character</label>
-                      <input 
-                        id="personality"
-                        type="text" 
-                        value={personalityType}
-                        onChange={(e) => setPersonalityType(e.target.value)}
-                        placeholder="e.g. INTJ, Reflective thinker, Builder" 
-                        className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-3 rounded-xl transition-all text-sm focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
+                <IdentityStep
+                  name={name} setName={setName}
+                  age={age} setAge={setAge}
+                  profession={profession} setProfession={setProfession}
+                  location={location} setLocation={setLocation}
+                  personalityType={personalityType} setPersonalityType={setPersonalityType}
+                  earlyLife={earlyLife} setEarlyLife={setEarlyLife}
+                />
               )}
 
-              {/* STAGE 2: Core Rhythms & Lifestyle */}
+              {/* STAGE 2: Core Rhythms & Vitality */}
               {step.id === "rhythms" && (
-                <div className="space-y-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-natural-sage/10 text-natural-sage rounded-xl flex items-center justify-center shrink-0">
-                      <Activity size={20} />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl serif text-natural-heading">Life Rhythms & Values</h2>
-                      <p className="text-xs text-natural-muted">Calibrating your energy, habits, and guiding elements.</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4 pt-2">
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="coreValues">Core Guiding Values</label>
-                      <textarea 
-                        id="coreValues"
-                        value={coreValues}
-                        onChange={(e) => setCoreValues(e.target.value)}
-                        placeholder="e.g. Deliberation, Freedom, Mental Clarity, Family, Mastery..." 
-                        rows={2}
-                        className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 p-4 rounded-2xl transition-all text-xs focus:outline-none resize-none"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-natural-muted">Energy Window</span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            { id: "Morning Lark", label: "Morning Lark", icon: <Sun size={12} /> },
-                            { id: "Night Owl", label: "Night Owl", icon: <Moon size={12} /> },
-                            { id: "Fluid Wave", label: "Fluid Rhythms", icon: <Activity size={12} /> }
-                          ].map(opt => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setEnergyCycles(opt.id)}
-                              className={`flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-xl transition-all border ${
-                                energyCycles === opt.id 
-                                  ? "bg-natural-heading text-white border-transparent shadow shadow-natural-heading/10" 
-                                  : "bg-natural-sub/30 text-natural-text border-transparent hover:border-natural-border/30 hover:bg-natural-sub"
-                              }`}
-                            >
-                              {opt.icon}
-                              <span>{opt.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="sleepHabits">Sleep Pattern Description</label>
-                        <input 
-                          id="sleepHabits"
-                          type="text" 
-                          value={sleepHabits}
-                          onChange={(e) => setSleepHabits(e.target.value)}
-                          placeholder="e.g. 7-8 hours, deep rest; light sleeper" 
-                          className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-2.5 rounded-xl transition-all text-xs focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="dietary">Dietary / Body Fuel Preferences</label>
-                      <input 
-                        id="dietary"
-                        type="text" 
-                        value={dietaryPreferences}
-                        onChange={(e) => setDietaryPreferences(e.target.value)}
-                        placeholder="e.g. Plant-leaning, whole foods; intuitive eating" 
-                        className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 px-4 py-2.5 rounded-xl transition-all text-xs focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
+                <RhythmsStep
+                  coreValues={coreValues} setCoreValues={setCoreValues}
+                  energyCycles={energyCycles} setEnergyCycles={setEnergyCycles}
+                  sleepHabits={sleepHabits} setSleepHabits={setSleepHabits}
+                  dietaryPreferences={dietaryPreferences} setDietaryPreferences={setDietaryPreferences}
+                  workoutRhythm={workoutRhythm} setWorkoutRhythm={setWorkoutRhythm}
+                />
               )}
 
               {/* STAGE 3: Relationships & Social Circle */}
@@ -365,96 +324,38 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                   hasChildren={hasChildren} setHasChildren={setHasChildren}
                   childrenList={childrenList} setChildrenList={setChildrenList}
                   childrenCount={childrenCount} setChildrenCount={setChildrenCount}
+                  innerCircle={innerCircle} setInnerCircle={setInnerCircle}
                 />
               )}
 
-              {/* STAGE 4: Core Mission & Vision */}
+              {/* STAGE 4: Chronicle & Defining Milestones */}
+              {step.id === "milestones" && (
+                <MilestonesStep
+                  milestoneTitle={milestoneTitle} setMilestoneTitle={setMilestoneTitle}
+                  milestoneYear={milestoneYear} setMilestoneYear={setMilestoneYear}
+                  milestoneDescription={milestoneDescription} setMilestoneDescription={setMilestoneDescription}
+                />
+              )}
+
+              {/* STAGE 5: Core Mission & Vision */}
               {step.id === "vision" && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-natural-sage/10 text-natural-sage rounded-xl flex items-center justify-center shrink-0">
-                      <Target size={20} />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl serif text-natural-heading">North Star & Horizons</h2>
-                      <p className="text-xs text-natural-muted">Defining your current chapter mission and vision targets.</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 pt-1">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="mission">Current Mission Statement</label>
-                      <span className="text-[9px] text-natural-muted block mb-1">A simple, powerful sentence defining what this current life chapter is for.</span>
-                      <textarea 
-                        id="mission"
-                        value={missionStatement}
-                        onChange={(e) => setMissionStatement(e.target.value)}
-                        placeholder="e.g. To architect secure independence, support my household's baseline vitality, and remain continuously curious." 
-                        rows={2}
-                        className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 p-4 rounded-2xl transition-all text-xs focus:outline-none resize-none"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="visionShort">Short-term Goal (6-12 Months)</label>
-                        <span className="text-[8px] text-natural-muted block mb-1">Your core, actionable milestone.</span>
-                        <textarea 
-                          id="visionShort"
-                          value={visionShort}
-                          onChange={(e) => setVisionShort(e.target.value)}
-                          placeholder="e.g. Build out a consistent 4-day workout cadence, complete technical transition project, establish savings baseline..." 
-                          rows={3}
-                          className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 p-3 rounded-2xl transition-all text-xs focus:outline-none resize-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="visionLong">Long-term Vision (10 Years)</label>
-                        <span className="text-[8px] text-natural-muted block mb-1">Your ultimate legacy or lifestyle goal.</span>
-                        <textarea 
-                          id="visionLong"
-                          value={visionLong}
-                          onChange={(e) => setVisionLong(e.target.value)}
-                          placeholder="e.g. Launching an independent design collective, cultivating a remote off-grid homestead, lecturing incoming builders..." 
-                          rows={3}
-                          className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 p-3 rounded-2xl transition-all text-xs focus:outline-none resize-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <VisionStep
+                  missionStatement={missionStatement} setMissionStatement={setMissionStatement}
+                  visionShort={visionShort} setVisionShort={setVisionShort}
+                  visionLong={visionLong} setVisionLong={setVisionLong}
+                />
               )}
 
-              {/* STAGE 5: Philosophical Influences */}
+              {/* STAGE 6: Philosophical Influences & Wisdom */}
               {step.id === "wisdom" && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-natural-clay/10 text-natural-clay rounded-xl flex items-center justify-center shrink-0">
-                      <BookOpen size={20} />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl serif text-natural-heading">Philosophical Echoes</h2>
-                      <p className="text-xs text-natural-muted">Which thinkers, essays, or codes of conduct anchor your philosophy?</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 pt-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-natural-muted" htmlFor="influences">Influences & Guides</label>
-                    <textarea 
-                      id="influences"
-                      value={influences}
-                      onChange={(e) => setInfluences(e.target.value)}
-                      placeholder="e.g. Marcus Aurelius' Meditations, Stoicism, Peter Drucker’s essays, my grandmother’s quiet persistence—the simple daily codes that shape how I respond to conflict." 
-                      rows={5}
-                      className="w-full bg-natural-sub/50 border border-transparent focus:border-natural-sage/50 p-5 rounded-3xl transition-all text-sm focus:outline-none resize-none"
-                    />
-                    <p className="text-[9px] text-natural-muted italic">This anchors inside your Wisdom Vault memories, allowing Pathfinder to reference these ideas in guidance.</p>
-                  </div>
-                </div>
+                <WisdomStep
+                  coreValues={coreValues} setCoreValues={setCoreValues}
+                  influences={influences} setInfluences={setInfluences}
+                  dailyCode={dailyCode} setDailyCode={setDailyCode}
+                />
               )}
 
-              {/* STAGE 6: Attunement Complete */}
+              {/* STAGE 7: Attunement Complete */}
               {step.id === "finish" && (
                 <div className="space-y-8 py-4 text-center">
                   <div className="w-20 h-20 bg-natural-sage/10 text-natural-sage rounded-full flex items-center justify-center mx-auto animate-pulse">
@@ -463,21 +364,25 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                   <div className="space-y-3 max-w-md mx-auto">
                     <h2 className="text-3xl serif text-natural-heading">Grounding Completed.</h2>
                     <p className="text-sm text-natural-muted leading-relaxed font-sans">
-                      Your "Identity Vault" is now calibrated with your core parameters, default roles, energy cycles, and life goals.
+                      Your "Identity Vault" and Knowledge Categories are now fully calibrated with your background, social circle, energy cycles, milestones, and philosophical guides.
                     </p>
                     <p className="text-xs text-natural-muted italic">
                       Pathfinder has captured your frequency and is fully prepared to provide tailored, private reflections based on your foundational values.
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto pt-2">
-                    <div className="p-3.5 bg-natural-sub/30 rounded-2xl border border-natural-border/30 text-center">
-                      <span className="text-[8px] font-black uppercase tracking-widest text-natural-muted block">Profile Status</span>
+                  <div className="grid grid-cols-3 gap-3 max-w-md mx-auto pt-2">
+                    <div className="p-3 bg-natural-sub/30 rounded-2xl border border-natural-border/30 text-center">
+                      <span className="text-[8px] font-black uppercase tracking-widest text-natural-muted block">Identity Vault</span>
                       <span className="text-xs font-bold text-natural-heading block mt-0.5">Calibrated</span>
                     </div>
-                    <div className="p-3.5 bg-natural-sub/30 rounded-2xl border border-natural-border/30 text-center">
-                      <span className="text-[8px] font-black uppercase tracking-widest text-natural-muted block">Generated Roles</span>
-                      <span className="text-xs font-bold text-natural-heading block mt-0.5">Anchored</span>
+                    <div className="p-3 bg-natural-sub/30 rounded-2xl border border-natural-border/30 text-center">
+                      <span className="text-[8px] font-black uppercase tracking-widest text-natural-muted block">Social Circle</span>
+                      <span className="text-xs font-bold text-natural-heading block mt-0.5">Seeded</span>
+                    </div>
+                    <div className="p-3 bg-natural-sub/30 rounded-2xl border border-natural-border/30 text-center">
+                      <span className="text-[8px] font-black uppercase tracking-widest text-natural-muted block">Knowledge Vault</span>
+                      <span className="text-xs font-bold text-natural-heading block mt-0.5">Populated</span>
                     </div>
                   </div>
                 </div>

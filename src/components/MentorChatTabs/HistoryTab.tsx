@@ -19,13 +19,13 @@ export default function HistoryTab({ sessionHistory, handleResumeSession, setPen
         <p className="text-sm text-natural-muted italic">No past sessions yet.</p>
       ) : (
         sessionHistory.map((session, i) => (
-          <div key={i} className="p-4 border border-natural-border rounded-2xl bg-natural-bg/50 hover:bg-natural-bg transition-colors flex justify-between gap-4 group">
+          <div key={`session-${i}-${session[session.length - 1]?.timestamp || i}`} className="p-4 border border-natural-border rounded-2xl bg-natural-bg/50 hover:bg-natural-bg transition-colors flex justify-between gap-4 group">
             <div className="flex-1 overflow-hidden space-y-2">
-              <p className="text-[10px] text-natural-muted mb-2">{session.length} messages • {new Date(session[session.length - 1].timestamp).toLocaleDateString()}</p>
+              <p className="text-[10px] text-natural-muted mb-2">{session.length} messages • {new Date(session[session.length - 1]?.timestamp || Date.now()).toLocaleDateString()}</p>
               
               <div className="space-y-1">
                 {session.slice(0, 3).map((msg, msgIdx) => (
-                  <p key={msgIdx} className="text-xs text-natural-text truncate">
+                  <p key={`session-msg-${msgIdx}-${msg.timestamp || msgIdx}`} className="text-xs text-natural-text truncate">
                     <span className="font-bold opacity-50 mr-2">{msg.role === "mentor" ? "Pathfinder" : "You"}</span> 
                     {msg.content}
                   </p>

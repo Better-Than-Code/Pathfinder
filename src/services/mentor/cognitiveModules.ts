@@ -2,7 +2,7 @@ import { memoryService } from "../memoryService";
 import { socialService } from "../socialService";
 
 export const cognitiveModules = {
-  async getOpeningMessage(): Promise<string> {
+  async getOpeningMessage(persona?: string): Promise<string> {
     const context = memoryService.getFormattedContext();
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30000);
@@ -11,7 +11,7 @@ export const cognitiveModules = {
       const response = await fetch("/api/opening", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ context }),
+        body: JSON.stringify({ context, persona }),
         signal: controller.signal
       });
 
@@ -50,36 +50,47 @@ export const cognitiveModules = {
   ): Promise<string | null> {
     if (history.length < 2) return null;
 
-    const conversationStr = history.slice(-6).map(h => `${h.role.toUpperCase()}: ${h.content}`).join("\n");
+    const lastMentorMsg = [...history].reverse().find(h => h.role === "mentor")?.content || "";
+    // If the mentor already asked a question in their latest message, do not duplicate with a Context Requested box
+    if (lastMentorMsg.includes("?")) {
+      return null;
+    }
+
+    const conversationStr = history.slice(-4).map(h => `${h.role.toUpperCase()}: ${h.content}`).join("\n");
     const existingPeople = socialService.getPeople().map(p => `${p.name} (${p.tag})`).join(", ") || "None";
     const existingMemories = memoryService.getFormattedContext();
 
-    const prompt = `Analyze this conversation history between the user and Pathfinder (mentor).
-    Identify if the user mentioned any major foundation element that is missing or incomplete in their database:
-    1. A social contact (e.g. Mom, father, sister, boss, coworker, friend, mentor, child) mentioned but not in their social circle.
-    2. A daily routine/habit mentioned but not in their habit lists.
-    3. An ambition/goal mentioned but not in their core goals or vision.
-    4. A backstory element (hardship, native hometown, former profession) mentioned but not in early life.
+    const prompt = `You are Pathfinder's Context Gap Evaluator.
+Analyze this recent conversation.
+Identify if the user mentioned a SPECIFIC missing foundation record NOT yet in their database:
+1. A social contact mentioned without a name/relation in Vault (Existing People: [${existingPeople}]).
+2. A key career title or location mentioned without record in Vault.
 
-    EXISTING SOCIAL CIRCLE: [${existingPeople}]
-    EXISTING FOUNDATION CONTEXT:
-    ${existingMemories}
+CRITICAL INSTRUCTIONS:
+- If no specific database entity is missing, return "NO_GAPS_DETECTED".
+- If a missing entity IS identified, return ONLY a concise question (STRICTLY UNDER 15 WORDS) to fill that specific database gap (e.g., "What is your manager's name?").
+- Do NOT output paragraphs, markdown links, advice, or repeat Pathfinder's message.
 
-    If a gap is found, return ONLY a single, gentle, conversational question to ask the user to gather the missing details (e.g., "You mentioned your mom, I don't see her in our memory, tell us about her (name, age, role)").
-    Do not include any preambles or formatting.
-    If no foundation gap is seen, identify ONE critical piece of personal context (e.g., core values, long-term goals, relationship details) that is missing.
-    If nothing is missing or if the current topic does not require details, return "NO_GAPS_DETECTED".
-    
-    CONVERSATION:
-    ${conversationStr}
-    `;
+CONVERSATION:
+${conversationStr}`;
 
     try {
       const response = await getAdviceFn(prompt);
-      if (response && !response.includes("NO_GAPS_DETECTED") && response.trim().length > 10) {
-        return response.trim();
+      if (!response) return null;
+
+      const trimmed = response.trim();
+      if (trimmed.includes("NO_GAPS_DETECTED") || trimmed.length < 8 || trimmed.length > 130) {
+        return null;
       }
-      return null;
+
+      // Filter out responses that contain markdown links, URLs, or long text chunks
+      if (trimmed.includes("http://") || trimmed.includes("https://") || trimmed.includes("](") || trimmed.split("\n").length > 2) {
+        return null;
+      }
+
+      // Clean up any extraneous quotes or prefixes
+      const cleaned = trimmed.replace(/^["']|["']$/g, "").replace(/^\[Context Requested\]:?\s*/i, "");
+      return cleaned;
     } catch (e) {
       console.error("Failed to analyze context gaps", e);
       return null;
@@ -151,13 +162,38 @@ export const cognitiveModules = {
       return cachedReflections[today];
     }
 
-    const prompt = "Generate a single, profound reflective question or prompt for personal growth to help someone start their day with intention. Return just the prompt text.";
-    const reflection = await getAdviceFn(prompt);
+    // Curated Stoic-Socratic Socratic Reflection Engine (Zero API Tokens)
+    const reflectionBank = [
+      "What is one principle you will not compromise on today, regardless of external pressure?",
+      "Which obstacle currently in your path is actually instructing you on how to proceed?",
+      "If today were a microcosm of your entire life, what quality of attention would you give it?",
+      "What uncomfortable truth are you avoiding, and what would happen if you faced it with courage?",
+      "Where are you expending energy on things outside your direct sphere of control?",
+      "What would your most grounded, wise self advise you to focus on in the next three hours?",
+      "What is the single highest-leverage decision you can make before the sun sets today?",
+      "In what area of your life are you mistaking motion for true progress?",
+      "Who in your life needs your presence and quiet listening more than your advice today?",
+      "If you stripped away all external expectations, what authentic goal remains paramount?",
+      "What boundary do you need to establish today to protect your cognitive clarity?",
+      "What small act of discipline today will your future self thank you for a year from now?",
+      "How can you transform a recent setback into a foundational lesson for your growth?",
+      "What assumption are you holding right now that deserves to be questioned?",
+      "What are you holding onto that you need to forgive or let go of to move forward lightly?",
+      "Where can you practice voluntary restraint today to sharpen your self-mastery?",
+      "What is the quietest voice inside you trying to tell you about your current trajectory?"
+    ];
 
-    if (reflection) {
-      newCache[today] = reflection;
-      localStorage.setItem("pathfinder_daily_insights", JSON.stringify(newCache));
+    // Seeded deterministic selection based on YYYY-MM-DD hash
+    let dateHash = 0;
+    for (let i = 0; i < today.length; i++) {
+      dateHash = (dateHash << 5) - dateHash + today.charCodeAt(i);
+      dateHash |= 0;
     }
+    const index = Math.abs(dateHash) % reflectionBank.length;
+    const reflection = reflectionBank[index];
+
+    newCache[today] = reflection;
+    localStorage.setItem("pathfinder_daily_insights", JSON.stringify(newCache));
 
     return reflection;
   },

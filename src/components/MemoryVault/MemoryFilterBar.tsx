@@ -162,9 +162,9 @@ export default function MemoryFilterBar({
               >
                 Any
               </button>
-              {allTags.map(tag => (
+              {allTags.map((tag, tIdx) => (
                 <button
-                  key={tag}
+                  key={`tag-${tag}-${tIdx}`}
                   onClick={() => setFilterTag(filterTag === tag ? null : tag)}
                   className={`px-2 py-1 rounded-md text-[8px] uppercase font-bold tracking-widest transition-all whitespace-nowrap flex-none ${
                     filterTag === tag ? "bg-natural-sage text-white" : "bg-natural-sage/10 text-natural-sage hover:bg-natural-sage/20"

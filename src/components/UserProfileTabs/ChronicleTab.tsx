@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { Clock, Pencil, Plus, Trash2, X, Save, Book, Sparkles, Brain, Code, Terminal, Feather } from "lucide-react";
+import { Clock, Pencil, Plus, Trash2, X, Save, Book, Sparkles, Brain, Code, Terminal, Feather, User, ArrowRight, Compass } from "lucide-react";
 import { memoryService, Memory } from "../../services/memoryService";
+import { socialService } from "../../services/socialService";
 
 interface Milestone {
   id: string;
@@ -34,6 +35,12 @@ export default function ChronicleTab({
 }: ChronicleTabProps) {
   
   const [vaultMemories, setVaultMemories] = useState<Memory[]>([]);
+  const [inspectEntity, setInspectEntity] = useState<{
+    id: string;
+    type: "person" | "memory";
+    label: string;
+    data?: any;
+  } | null>(null);
 
   useEffect(() => {
     // When not editing, pull in the memories for the timeline!
@@ -41,6 +48,30 @@ export default function ChronicleTab({
        setVaultMemories(memoryService.getMemories());
     }
   }, [isEditingChronicle]);
+
+  const handleInspect = (id: string, type: "person" | "memory", label: string) => {
+    if (type === "person") {
+      const targetId = id.replace("person:", "");
+      const people = socialService.getPeople() || [];
+      const found = people.find(p => p.id === targetId || p.name.toLowerCase() === label.toLowerCase());
+      setInspectEntity({
+        id,
+        type: "person",
+        label: found ? found.name : label,
+        data: found
+      });
+    } else {
+      const targetId = id.replace("memory:", "");
+      const memories = memoryService.getMemories();
+      const found = memories.find(m => m.id === targetId);
+      setInspectEntity({
+        id,
+        type: "memory",
+        label: found ? found.content.substring(0, 40) + "..." : label,
+        data: found
+      });
+    }
+  };
 
   // Generate unified timeline
   const timelineItems: TimelineItem[] = [];
@@ -104,7 +135,7 @@ export default function ChronicleTab({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 md:space-y-8 animate-fade-in pb-12">
+    <div className="w-full max-w-4xl mx-auto space-y-6 md:space-y-8 animate-fade-in pb-12">
       <section className="space-y-6 md:space-y-8">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 px-1">
           <div className="space-y-1">
@@ -163,7 +194,7 @@ export default function ChronicleTab({
                 ) : (
                   <div className="space-y-4 max-h-[450px] overflow-y-auto pr-2 custom-scrollbar">
                     {recentEvents.map((event, index) => (
-                      <div key={event.id} className="p-6 bg-white rounded-2xl shadow-sm border border-natural-border/20 space-y-4 relative group hover:border-natural-clay/20 transition-all">
+                      <div key={`chronicle-event-${event.id || index}-${index}`} className="p-6 bg-white rounded-2xl shadow-sm border border-natural-border/20 space-y-4 relative group hover:border-natural-clay/20 transition-all">
                         <button
                           onClick={() => setRecentEvents(recentEvents.filter(e => e.id !== event.id))}
                           className="absolute top-4 right-4 text-natural-muted/20 hover:text-red-500 transition-colors p-1 rounded-lg"
@@ -310,6 +341,8 @@ export default function ChronicleTab({
                         // memory
                         const mem = item.data;
                         const dateStr = new Date(mem.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+                        const related = memoryService.getRelatedEntities(mem);
+
                         return (
                             <div key={`mem-${mem.id}-${idx}`} className="relative group pl-12 md:pl-[80px]">
                                 <div className="absolute top-4 -left-[20px] md:-left-[20px] w-2 h-2 rounded-full bg-natural-border/50 group-hover:bg-natural-muted transition-colors duration-500 z-10" />
@@ -320,9 +353,26 @@ export default function ChronicleTab({
                                             {getMemoryIcon(mem.category)}
                                             <span className="text-[9px] uppercase tracking-widest font-black text-natural-muted/60">{mem.category} • {dateStr}</span>
                                         </div>
-                                        <p className="text-xs text-natural-heading/80 leading-relaxed line-clamp-3 italic">
+                                        <p className="text-xs text-natural-heading/80 leading-relaxed italic mb-2">
                                             "{mem.content}"
                                         </p>
+                                        {related.length > 0 && (
+                                          <div className="mt-3 pt-2.5 border-t border-natural-border/10 flex flex-wrap items-center gap-1.5">
+                                            <span className="text-[7.5px] uppercase tracking-widest font-black text-natural-muted/60 flex items-center gap-1 mr-1">
+                                              <Brain size={8} className="text-natural-sage" /> Links:
+                                            </span>
+                                            {related.map((link, lIdx) => (
+                                              <button
+                                                key={`chronicle-link-${link.id}-${lIdx}`}
+                                                onClick={() => handleInspect(link.id, link.type, link.label)}
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-natural-sub/40 hover:bg-natural-sage/15 text-natural-text hover:text-natural-sage text-[8.5px] font-medium transition-all"
+                                              >
+                                                {link.type === "person" ? <User size={8} className="text-natural-clay" /> : <Brain size={8} className="text-natural-sage" />}
+                                                <span>{link.label}</span>
+                                              </button>
+                                            ))}
+                                          </div>
+                                        )}
                                      </div>
                                 </div>
                             </div>
@@ -342,6 +392,111 @@ export default function ChronicleTab({
           )}
         </div>
       </section>
+
+      {/* Radial Context Inspection Modal */}
+      {inspectEntity && (
+        <div className="fixed inset-0 bg-natural-heading/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 md:p-8 max-w-lg w-full space-y-5 shadow-2xl border border-natural-border/30 relative">
+            <button
+              onClick={() => setInspectEntity(null)}
+              className="absolute top-5 right-5 p-2 text-natural-muted hover:text-natural-heading bg-natural-sub/30 rounded-full transition-all"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="flex items-center gap-3 border-b border-natural-border/20 pb-4">
+              <div className="p-3 bg-natural-sage/10 rounded-2xl text-natural-sage">
+                {inspectEntity.type === "person" ? <User size={20} /> : <Brain size={20} />}
+              </div>
+              <div>
+                <span className="text-[8px] uppercase tracking-widest font-black text-natural-muted block">
+                  Radial Context Inspection • {inspectEntity.type.toUpperCase()}
+                </span>
+                <h3 className="text-lg font-bold text-natural-heading font-serif mt-0.5">
+                  {inspectEntity.label}
+                </h3>
+              </div>
+            </div>
+
+            <div className="space-y-4 max-h-[350px] overflow-y-auto pr-2 custom-scrollbar">
+              {inspectEntity.type === "person" ? (
+                inspectEntity.data ? (
+                  <div className="space-y-3 text-xs text-natural-text">
+                    <div className="flex justify-between items-center bg-natural-sub/20 p-3 rounded-xl">
+                      <span className="font-bold text-natural-muted">Relationship Role:</span>
+                      <span className="font-semibold text-natural-heading capitalize">{inspectEntity.data.tag} ({inspectEntity.data.roleInLife || "Member"})</span>
+                    </div>
+                    {inspectEntity.data.context && (
+                      <div className="bg-natural-sub/20 p-3 rounded-xl space-y-1">
+                        <span className="font-bold text-natural-muted block text-[10px] uppercase tracking-wider">Context & History</span>
+                        <p className="leading-relaxed">{inspectEntity.data.context}</p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-natural-muted italic">Entity registered in Social Matrix graph.</p>
+                )
+              ) : (
+                inspectEntity.data ? (
+                  <div className="space-y-3 text-xs text-natural-text">
+                    <div className="bg-natural-sub/20 p-4 rounded-2xl space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="text-[9px] uppercase tracking-widest font-bold text-natural-sage bg-natural-sage/10 px-2 py-0.5 rounded">
+                          {inspectEntity.data.category}
+                          {inspectEntity.data.subCategory && ` / ${inspectEntity.data.subCategory}`}
+                        </span>
+                        <span className="text-[9px] text-natural-muted">
+                          {new Date(inspectEntity.data.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-natural-heading italic font-serif">
+                        "{inspectEntity.data.content}"
+                      </p>
+                    </div>
+
+                    {/* Adjacent links for radial traversal */}
+                    {(() => {
+                      const adj = memoryService.getRelatedEntities(inspectEntity.data);
+                      if (adj.length === 0) return null;
+                      return (
+                        <div className="space-y-2 pt-2">
+                          <span className="text-[9px] uppercase tracking-widest font-black text-natural-muted block">
+                            Adjacent Graph Nodes ({adj.length})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {adj.map((node, nIdx) => (
+                              <button
+                                key={`rad-adj-${node.id}-${nIdx}`}
+                                onClick={() => handleInspect(node.id, node.type, node.label)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-natural-sub/50 hover:bg-natural-sage/15 text-natural-heading hover:text-natural-sage text-xs transition-all border border-transparent hover:border-natural-sage/20"
+                              >
+                                {node.type === "person" ? <User size={10} className="text-natural-clay" /> : <Brain size={10} className="text-natural-sage" />}
+                                <span>{node.label}</span>
+                                <ArrowRight size={10} className="opacity-40" />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <p className="text-xs text-natural-muted italic">Memory node retrieved from Cognitive Vault.</p>
+                )
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-natural-border/20 flex justify-end">
+              <button
+                onClick={() => setInspectEntity(null)}
+                className="px-6 py-2.5 rounded-full bg-natural-heading text-white text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity"
+              >
+                Close Inspection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

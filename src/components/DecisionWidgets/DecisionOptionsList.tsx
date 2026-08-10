@@ -26,7 +26,7 @@ export function DecisionOptionsList({ options, updateOption, removeOption, addOp
         <AnimatePresence initial={false}>
           {options.map((option, idx) => (
             <motion.div 
-              key={option.id}
+              key={`option-${option.id || idx}-${idx}`}
               initial={{ opacity: 0, height: 0, marginTop: 0 }}
               animate={{ opacity: 1, height: "auto", marginTop: 12 }}
               exit={{ opacity: 0, height: 0, marginTop: 0 }}

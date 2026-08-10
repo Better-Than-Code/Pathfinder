@@ -2,9 +2,10 @@ import { memoryService } from "../memoryService";
 import { socialService } from "../socialService";
 
 export const entityExtractor = {
-  extractRelatedPersonIds(text: string): string[] {
+  extractRelatedEntityIds(text: string): string[] {
     const ids: string[] = [];
     try {
+      // 1. Related people from Social Matrix
       const peopleList = socialService.getPeople() || [];
       const textLower = text.toLowerCase();
       peopleList.forEach(p => {
@@ -14,10 +15,25 @@ export const entityExtractor = {
           ids.push(`person:${p.id}`);
         }
       });
+
+      // 2. Cross-functional memory co-occurrence (linking to related goals/memories)
+      const memories = memoryService.getMemories().filter(m => !m.isForgotten);
+      memories.forEach(m => {
+        if (m.content && m.content.length > 15) {
+          const words = m.content.toLowerCase().split(/\s+/).filter(w => w.length > 4 && !["about", "which", "there", "their", "would", "could", "should", "journal", "history"].includes(w));
+          let matchCount = 0;
+          for (const w of words) {
+            if (textLower.includes(w)) matchCount++;
+          }
+          if (matchCount >= 3) {
+            ids.push(`memory:${m.id}`);
+          }
+        }
+      });
     } catch (err) {
-      console.error("[EntityExtractor] related person extraction error:", err);
+      console.error("[EntityExtractor] related entity extraction error:", err);
     }
-    return ids;
+    return Array.from(new Set(ids));
   },
 
   commitExtractedMemories(parsed: any) {
@@ -30,7 +46,7 @@ export const entityExtractor = {
     if (parsed.goals && Array.isArray(parsed.goals)) {
       parsed.goals.forEach((g: any) => {
         if (g.isNew) {
-          const rels = this.extractRelatedPersonIds(g.text);
+          const rels = this.extractRelatedEntityIds(g.text);
           memoryService.saveMemory(g.text, "goal", undefined, undefined, rels);
         }
       });
@@ -40,7 +56,7 @@ export const entityExtractor = {
       parsed.people.forEach((p: any) => {
         if (p.isNew) {
           const formatted = `${p.name}: ${p.description}`;
-          const rels = this.extractRelatedPersonIds(formatted);
+          const rels = this.extractRelatedEntityIds(formatted);
           memoryService.saveMemory(formatted, "personal", ["people", "relationship"], "Social Landscape", rels);
         }
         try {
@@ -70,7 +86,7 @@ export const entityExtractor = {
         if (eve.isNew) {
           const dateStr = eve.dateOrTime ? ` (${eve.dateOrTime})` : "";
           const formatted = `${eve.title}${dateStr}: ${eve.description}`;
-          const rels = this.extractRelatedPersonIds(formatted);
+          const rels = this.extractRelatedEntityIds(formatted);
           memoryService.saveMemory(formatted, "personal", ["event"], "Upcoming Events", rels);
         }
       });
@@ -79,7 +95,7 @@ export const entityExtractor = {
     if (parsed.habits && Array.isArray(parsed.habits)) {
       parsed.habits.forEach((habit: any) => {
         if (habit.isNew) {
-          const rels = this.extractRelatedPersonIds(habit.text);
+          const rels = this.extractRelatedEntityIds(habit.text);
           memoryService.saveMemory(habit.text, "personal", ["habit"], "Habits", rels);
         }
       });
@@ -94,7 +110,7 @@ export const entityExtractor = {
             insight: med.insight || `Discovered from mentor session`,
             link: ""
           });
-          const rels = this.extractRelatedPersonIds(contentToSave);
+          const rels = this.extractRelatedEntityIds(contentToSave);
           memoryService.saveMemory(contentToSave, "book", med.type ? [med.type] : [], undefined, rels);
         }
       });
@@ -104,7 +120,7 @@ export const entityExtractor = {
       parsed.backstory.forEach((item: any) => {
         if (item.isNew) {
           const targetCategory = memoryService.isValidCategory(item.categoryType) ? item.categoryType : "personal";
-          const rels = this.extractRelatedPersonIds(item.detail);
+          const rels = this.extractRelatedEntityIds(item.detail);
           memoryService.saveMemory(item.detail, targetCategory, ["backstory", "history"], undefined, rels);
         }
       });

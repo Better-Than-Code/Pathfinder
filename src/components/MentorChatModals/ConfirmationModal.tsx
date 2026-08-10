@@ -28,12 +28,14 @@ export default function ConfirmationModal({
 
   return (
     <motion.div 
+      key="confirm-overlay"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="absolute inset-0 z-50 bg-white/80 backdrop-blur-md flex items-center justify-center p-6"
     >
       <motion.div 
+         key="confirm-modal-box"
          initial={{ scale: 0.9, opacity: 0 }}
          animate={{ scale: 1, opacity: 1 }}
          exit={{ scale: 0.9, opacity: 0 }}

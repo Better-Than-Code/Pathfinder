@@ -31,9 +31,24 @@ const MessageBubble = React.memo(({
 }: MessageBubbleProps) => {
   const displayContent = parsed ? parsed.guidance : message.content;
 
+  const getUserContentDisplay = (content: string) => {
+    if (content.startsWith("[CONTEXT UPDATE & THREAD RESUMPTION]:")) {
+      const match = content.match(/Detail Provided:\s*"([\s\S]*?)"\s*\(Regarding/);
+      if (match && match[1]) {
+        return `[Context Provided]: ${match[1].trim()}`;
+      }
+      const detailLine = content.split("\n").find(l => l.includes("Detail Provided:"));
+      if (detailLine) {
+        const clean = detailLine.replace(/.*Detail Provided:/, "").trim().replace(/^"/, "").replace(/"$/, "");
+        return `[Context Provided]: ${clean}`;
+      }
+      return `[Context Provided]: ${content.split("\n")[0]}`;
+    }
+    return content;
+  };
+
   return (
     <motion.div
-      key={index}
       initial={{ opacity: 0, y: 20, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ 
@@ -42,9 +57,9 @@ const MessageBubble = React.memo(({
         damping: 20,
         delay: Math.min(index * 0.05, 0.5) 
       }}
-      className={`flex ${message.role === "user" ? "justify-end" : "justify-start"} ${isComplete ? "opacity-75" : ""}`}
+      className={`flex ${message.role === "user" ? "justify-end" : "justify-start"} ${isComplete ? "opacity-75" : ""} w-full max-w-full min-w-0`}
     >
-      <div className={`flex max-w-[95%] sm:max-w-[85%] ${message.role === "user" ? "flex-row-reverse" : "flex-row"} gap-3 group`}>
+      <div className={`flex max-w-[95%] sm:max-w-[85%] ${message.role === "user" ? "flex-row-reverse" : "flex-row"} gap-3 group min-w-0`}>
         <motion.div 
           whileHover={{ scale: 1.1 }}
           className={`w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center shadow-md ${message.role === "user" ? "bg-natural-clay text-white" : "bg-natural-heading text-white"}`}
@@ -52,9 +67,9 @@ const MessageBubble = React.memo(({
           {message.role === "user" ? <User size={14} /> : <Sparkles size={14} />}
         </motion.div>
         
-        <div className={`flex flex-col gap-1.5 ${message.role === "user" ? "items-end" : "items-start"}`}>
+        <div className={`flex flex-col gap-1.5 min-w-0 max-w-full ${message.role === "user" ? "items-end" : "items-start"}`}>
           <div className={`
-            relative px-5 py-3.5 text-[14px] leading-relaxed shadow-sm overflow-hidden 
+            relative px-5 py-3.5 text-[14px] leading-relaxed shadow-sm overflow-hidden min-w-0 max-w-full break-words [word-break:break-word]
             ${isComplete ? "border-natural-sage/30 bg-natural-sub/10" : ""} 
             ${message.role === "user" 
               ? "bg-natural-clay text-white rounded-2xl rounded-tr-[4px]" 
@@ -75,16 +90,16 @@ const MessageBubble = React.memo(({
             )}
             
             {message.searchUsed && (
-              <div className="mb-3.5 p-3 rounded-2xl bg-blue-50/20 border border-blue-200/20 text-natural-text text-[12px] leading-relaxed self-stretch w-full shadow-inner">
-                <div className="flex items-center gap-2 font-black text-[9px] uppercase tracking-wider text-blue-600 mb-2.5">
+              <div className="mb-3.5 p-3 rounded-2xl bg-blue-50/20 border border-blue-200/20 text-natural-text text-[12px] leading-relaxed self-stretch w-full shadow-inner min-w-0 break-words overflow-hidden">
+                <div className="flex items-center gap-2 font-black text-[9px] uppercase tracking-wider text-blue-600 mb-2.5 break-words">
                   <Globe size={13} className="text-blue-500 animate-pulse flex-shrink-0" />
-                  <span>Searched Web for: <strong className="font-bold text-blue-700 italic">"{message.searchUsed.query}"</strong></span>
+                  <span className="min-w-0 break-words">Searched Web for: <strong className="font-bold text-blue-700 italic break-all">"{message.searchUsed.query}"</strong></span>
                 </div>
                 {message.searchUsed.results && message.searchUsed.results.length > 0 ? (
                   <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
                     {message.searchUsed.results.map((res: any, i: number) => (
                       <a
-                        key={i}
+                        key={`search-res-${i}-${res.url || i}`}
                         href={res.url}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -106,11 +121,11 @@ const MessageBubble = React.memo(({
               </div>
             )}
 
-            <div className={`${message.role === "mentor" ? "markdown-body" : "whitespace-pre-wrap"} ${isComplete ? "opacity-60" : ""}`}>
+            <div className={`${message.role === "mentor" ? "markdown-body" : "whitespace-pre-wrap break-words [word-break:break-word]"} ${isComplete ? "opacity-60" : ""} min-w-0 max-w-full`}>
               {message.role === "mentor" ? (
                 <Markdown remarkPlugins={[remarkGfm]}>{displayContent}</Markdown>
               ) : (
-                message.content
+                getUserContentDisplay(message.content)
               )}
             </div>
 
@@ -128,7 +143,7 @@ const MessageBubble = React.memo(({
                         .sort((a, b) => b[1] - a[1])
                         .slice(0, 2)
                         .map(([key, val]) => (
-                          <span key={key} className="text-natural-muted">
+                          <span key={`facet-summary-${key}`} className="text-natural-muted">
                             {key} <strong className="text-natural-sage font-black font-sans">{Math.round(val * 100)}%</strong>
                           </span>
                         ))
@@ -151,7 +166,7 @@ const MessageBubble = React.memo(({
                       .map(([key, val]) => {
                         const percentage = Math.round(val * 100);
                         return (
-                          <div key={key} className="flex items-center justify-between text-[10px]">
+                          <div key={`facet-bar-${key}`} className="flex items-center justify-between text-[10px]">
                             <span className="capitalize text-natural-muted min-w-[75px] font-semibold">{key}</span>
                             <div className="flex-1 mx-3.5 h-[1.5px] bg-natural-border/30 rounded-full overflow-hidden">
                               <div 
@@ -170,7 +185,7 @@ const MessageBubble = React.memo(({
                       <span className="font-bold uppercase tracking-[0.15em] text-[8px] text-natural-muted">Expert Grounding:</span>
                       <div className="flex flex-wrap gap-1.5">
                         {message.groundingBooks.map((book, idx) => (
-                          <span key={idx} className="bg-white/80 px-2 py-0.5 rounded-full border border-natural-border text-[9px] text-natural-muted italic font-sans font-medium hover:border-natural-sage hover:text-natural-text transition-colors">
+                          <span key={`book-${idx}-${book}`} className="bg-white/80 px-2 py-0.5 rounded-full border border-natural-border text-[9px] text-natural-muted italic font-sans font-medium hover:border-natural-sage hover:text-natural-text transition-colors">
                             {book}
                           </span>
                         ))}

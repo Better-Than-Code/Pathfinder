@@ -40,6 +40,7 @@ export default function DailyCheckInOverlay({ onComplete }: DailyCheckInOverlayP
     <AnimatePresence>
       {isVisible && (
         <motion.div 
+          key="daily-overlay-root"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -73,6 +74,7 @@ export default function DailyCheckInOverlay({ onComplete }: DailyCheckInOverlayP
               <AnimatePresence>
                 {focus.length > 0 && (
                   <motion.button
+                    key="overlay-submit-btn"
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 10 }}

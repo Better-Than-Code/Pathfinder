@@ -1,7 +1,14 @@
 import React from "react";
-import { Heart, Plus, Trash2 } from "lucide-react";
+import { Heart, Plus, Trash2, Users } from "lucide-react";
 import { motion } from "motion/react";
 import { Child } from "../../types";
+import { PersonTag } from "../../services/socialService";
+
+export interface InnerContact {
+  name: string;
+  tag: PersonTag;
+  roleInLife: string;
+}
 
 export interface RelationshipsStepProps {
   relationship: string; setRelationship: (val: string) => void;
@@ -10,6 +17,7 @@ export interface RelationshipsStepProps {
   hasChildren: boolean; setHasChildren: (val: boolean) => void;
   childrenList: Child[]; setChildrenList: (val: Child[]) => void;
   childrenCount: string; setChildrenCount: (val: string) => void;
+  innerCircle: InnerContact[]; setInnerCircle: (val: InnerContact[]) => void;
 }
 
 export function RelationshipsStep({
@@ -19,6 +27,7 @@ export function RelationshipsStep({
   hasChildren, setHasChildren,
   childrenList, setChildrenList,
   childrenCount, setChildrenCount,
+  innerCircle, setInnerCircle,
 }: RelationshipsStepProps) {
 
   const addChildRow = () => {
@@ -43,6 +52,20 @@ export function RelationshipsStep({
     setChildrenList(updated);
   };
 
+  const addContactRow = () => {
+    setInnerCircle([...innerCircle, { name: "", tag: "friend", roleInLife: "" }]);
+  };
+
+  const removeContactRow = (index: number) => {
+    setInnerCircle(innerCircle.filter((_, idx) => idx !== index));
+  };
+
+  const updateContactField = (index: number, field: keyof InnerContact, value: string) => {
+    const updated = [...innerCircle];
+    (updated[index] as any)[field] = value;
+    setInnerCircle(updated);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3">
@@ -50,12 +73,12 @@ export function RelationshipsStep({
           <Heart size={20} />
         </div>
         <div>
-          <h2 className="text-2xl serif text-natural-heading">Social Landscape</h2>
-          <p className="text-xs text-natural-muted">Aligning the coordinates of your partners, family, and loved ones.</p>
+          <h2 className="text-2xl serif text-natural-heading">Social Landscape & Circle</h2>
+          <p className="text-xs text-natural-muted">Aligning partners, family, and core trusted friends or mentors.</p>
         </div>
       </div>
 
-      <div className="space-y-4 pt-1">
+      <div className="space-y-4 pt-1 max-h-[420px] overflow-y-auto pr-1">
         <div className="space-y-2">
           <span className="text-[10px] font-black uppercase tracking-widest text-natural-muted">Relationship Status</span>
           <div className="flex flex-wrap gap-1.5">
@@ -114,7 +137,7 @@ export function RelationshipsStep({
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <span className="text-xs font-bold text-natural-heading">Do you have children?</span>
-              <p className="text-[10px] text-natural-muted">Helpful for mapping dependents and life roles.</p>
+              <p className="text-[10px] text-natural-muted">Helpful for mapping dependents and family roles.</p>
             </div>
             <button
               type="button"
@@ -145,7 +168,7 @@ export function RelationshipsStep({
               className="space-y-3 p-4 bg-natural-sub/10 rounded-2xl border border-natural-border/30"
             >
               <div className="flex justify-between items-center pb-2 border-b border-natural-border/20">
-                <span className="text-[10px] font-black uppercase tracking-widest text-natural-muted">Children List Archive</span>
+                <span className="text-[10px] font-black uppercase tracking-widest text-natural-muted">Children</span>
                 <button 
                   type="button"
                   onClick={addChildRow}
@@ -155,9 +178,9 @@ export function RelationshipsStep({
                 </button>
               </div>
 
-              <div className="space-y-2.5 max-h-[160px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-[140px] overflow-y-auto pr-1">
                 {childrenList.map((child, index) => (
-                  <div key={index} className="flex gap-2 items-center">
+                  <div key={`onboard-child-${index}-${child.name || ''}`} className="flex gap-2 items-center">
                     <span className="text-[9px] font-bold text-natural-muted w-4">{index + 1}.</span>
                     <input 
                       type="text" 
@@ -188,7 +211,66 @@ export function RelationshipsStep({
           )}
         </div>
 
+        {/* Inner Circle / Key Mentors & Friends */}
+        <div className="space-y-3 border-t border-natural-border/25 pt-4">
+          <div className="flex justify-between items-center">
+            <div>
+              <span className="text-xs font-bold text-natural-heading flex items-center gap-1.5">
+                <Users size={14} className="text-natural-sage" /> Inner Circle & Mentors
+              </span>
+              <p className="text-[10px] text-natural-muted">Add key people who advise, encourage, or keep you accountable.</p>
+            </div>
+            <button 
+              type="button"
+              onClick={addContactRow}
+              className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest bg-white border border-natural-border/30 text-natural-heading px-2.5 py-1 rounded-lg hover:bg-natural-sub transition-colors"
+            >
+              <Plus size={10} /> Add Person
+            </button>
+          </div>
+
+          {innerCircle.length > 0 && (
+            <div className="space-y-2.5 p-4 bg-natural-sub/10 rounded-2xl border border-natural-border/30 max-h-[160px] overflow-y-auto pr-1">
+              {innerCircle.map((contact, index) => (
+                <div key={`onboard-contact-${index}-${contact.name || ''}`} className="flex gap-2 items-center flex-wrap sm:flex-nowrap">
+                  <input 
+                    type="text" 
+                    value={contact.name}
+                    onChange={(e) => updateContactField(index, "name", e.target.value)}
+                    placeholder="Name (e.g. David)" 
+                    className="flex-1 bg-white border border-natural-border/20 focus:border-natural-sage/50 px-3 py-1.5 rounded-xl transition-all text-xs focus:outline-none min-w-[100px]"
+                  />
+                  <select
+                    value={contact.tag}
+                    onChange={(e) => updateContactField(index, "tag", e.target.value as PersonTag)}
+                    className="bg-white border border-natural-border/20 text-xs px-2 py-1.5 rounded-xl focus:outline-none"
+                  >
+                    <option value="friend">Friend</option>
+                    <option value="family">Family</option>
+                    <option value="acquaintance">Mentor/Advisor</option>
+                  </select>
+                  <input 
+                    type="text" 
+                    value={contact.roleInLife}
+                    onChange={(e) => updateContactField(index, "roleInLife", e.target.value)}
+                    placeholder="Role (e.g. Engineering Mentor)" 
+                    className="flex-1 bg-white border border-natural-border/20 focus:border-natural-sage/50 px-3 py-1.5 rounded-xl transition-all text-xs focus:outline-none min-w-[120px]"
+                  />
+                  <button 
+                    type="button"
+                    onClick={() => removeContactRow(index)}
+                    className="p-1.5 text-natural-muted hover:text-red-500 rounded-lg transition-colors"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
       </div>
     </div>
   );
 }
+

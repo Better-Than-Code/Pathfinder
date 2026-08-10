@@ -17,7 +17,6 @@ import HomeTab from "./components/HomeTab";
 import GrowthTab from "./components/GrowthTab";
 import DailyCheckInOverlay from "./components/HomeWidgets/DailyCheckInOverlay";
 import GlobalOmnibox from "./components/GlobalOmnibox";
-import UpdateNotifier from "./components/UpdateNotifier";
 import { mentorService, Attachment } from "./services/mentorService";
 import { memoryService } from "./services/memoryService";
 import { AckActivity, AckTone, generateAckMessage } from "./utils/ackMessages";
@@ -216,7 +215,6 @@ export default function App() {
   return (
     <AckContext.Provider value={triggerAck}>
     <TooltipProvider>
-      <UpdateNotifier />
       <div className="min-h-screen flex flex-col bg-natural-bg font-sans selection:bg-natural-sage/20 text-natural-text pb-32">
         <GlobalOmnibox 
           isOpen={isOmniboxOpen} 

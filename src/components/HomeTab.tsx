@@ -68,9 +68,18 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
 
   useEffect(() => {
     const fetchReflection = async () => {
+      const todayKey = `daily_reflection_${new Date().toISOString().slice(0, 10)}`;
+      const cached = localStorage.getItem(todayKey);
+      if (cached) {
+        setReflection(cached);
+        return;
+      }
+
       try {
         const res = await mentorService.getDailyReflection();
-        setReflection(res || "How can you be 1% better today than yesterday?");
+        const reflectionText = res || "How can you be 1% better today than yesterday?";
+        setReflection(reflectionText);
+        localStorage.setItem(todayKey, reflectionText);
       } catch (error) {
         console.error(error);
       }
@@ -78,7 +87,7 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
 
     fetchReflection();
 
-    // Re-fetch when the user returns to the app, which might be after midnight
+    // Re-check when the user returns to the app
     const handleFocusOrVisibility = () => {
       if (document.visibilityState === "visible") {
         fetchReflection();
@@ -117,16 +126,20 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
   };
 
 
-  const handleSetFocus = (recurrence: "daily" | "weekly") => {
-    if (!reflection) return;
-    const newItem = focusService.saveFocusItem(reflection, recurrence);
-    setFocusItems(prev => [newItem, ...prev]);
-    
-  };
-
   const handleDeleteFocus = (id: string) => {
     focusService.deleteFocusItem(id);
     setFocusItems(prev => prev.filter(i => i.id !== id));
+  };
+
+  const handleToggleCompletion = (id: string) => {
+    const updated = focusService.toggleCompletion(id);
+    setFocusItems(updated);
+    triggerAck('focus', 'celebratory');
+  };
+
+  const handleAddHabit = (content: string, recurrence: "daily" | "weekly") => {
+    focusService.saveFocusItem(content, recurrence);
+    setFocusItems(focusService.getFocusItems());
   };
 
   const toggleFocusStatus = (id: string) => {
@@ -167,7 +180,6 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
             reflection={reflection}
             activeFocusId={activeFocusId}
             onStartChat={onStartChat}
-            handleSetFocus={handleSetFocus}
           />
 
           {/* Mood Logging & History */}
@@ -178,6 +190,8 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
             activeFocusId={activeFocusId}
             toggleFocusStatus={toggleFocusStatus}
             handleDeleteFocus={handleDeleteFocus}
+            handleToggleCompletion={handleToggleCompletion}
+            handleAddHabit={handleAddHabit}
           />
         </div>
 

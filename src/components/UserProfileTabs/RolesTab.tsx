@@ -21,7 +21,7 @@ export default function RolesTab({
   isSaving
 }: RolesTabProps) {
   return (
-    <div className="max-w-5xl mx-auto space-y-6 md:space-y-8 animate-fade-in">
+    <div className="w-full max-w-5xl mx-auto space-y-6 md:space-y-8 animate-fade-in">
       <section className="space-y-6 md:space-y-12">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 px-1">
           <div className="space-y-1 md:space-y-2 font-black">
@@ -63,7 +63,7 @@ export default function RolesTab({
           {roles.map((role, idx) => (
             <motion.div 
               layout
-              key={role.id}
+              key={`user-role-${role.id || idx}-${idx}`}
               className={`bg-white/40 rounded-2xl md:rounded-3xl shadow-[0_4px_20px_rgba(0,0,0,0.02)] transition-all duration-500 p-5 sm:p-8 flex flex-col group hover:bg-white ${isEditingRoles ? "shadow-md ring-1 ring-natural-clay/10 bg-white" : ""}`}
             >
               <div className="flex justify-between items-start mb-6">
@@ -136,7 +136,7 @@ export default function RolesTab({
                   
                   <div className="space-y-2">
                     {(role.priorities || []).map((priority, pIdx) => (
-                      <div key={pIdx} className="flex items-center gap-2 group/item">
+                      <div key={`priority-${idx}-${pIdx}-${priority.slice(0, 10)}`} className="flex items-center gap-2 group/item">
                         <div className="w-1 h-1 rounded-full bg-natural-clay/40 flex-none" />
                         {isEditingRoles ? (
                           <div className="flex-1 flex items-center gap-2">
