@@ -127,19 +127,51 @@ ${conversationStr}`;
     return getAdviceFn(prompt);
   },
 
-  async startDecisionAnalysis(decision: string, options: string[], getAdviceFn: (prompt: string) => Promise<string>) {
+  async startDecisionAnalysis(decision: string, options: string[], lensOrGetAdviceFn: string | ((prompt: string) => Promise<string>), getAdviceFn?: (prompt: string) => Promise<string>) {
+    let lens: string | undefined;
+    let actualGetAdviceFn: (prompt: string) => Promise<string>;
+
+    if (typeof lensOrGetAdviceFn === "function") {
+      actualGetAdviceFn = lensOrGetAdviceFn;
+    } else {
+      lens = lensOrGetAdviceFn;
+      actualGetAdviceFn = getAdviceFn!;
+    }
+
+    let lensDirectives = "";
+    if (lens === "first_principles") {
+      lensDirectives = `
+    [SPECIAL_COGNITIVE_LENS: FIRST PRINCIPLES THINKING]
+    You are strictly guided by First Principles Thinking. Deconstruct this dilemma to its absolute fundamental, undeniable truths. Strip away analogies, conventions, and secondary assumptions. Map out how to build a choice from the bedrock realities up. Socraticly challenge the user to separate factual elements from social constructs and personal assumptions.`;
+    } else if (lens === "second_order") {
+      lensDirectives = `
+    [SPECIAL_COGNITIVE_LENS: SECOND-ORDER EFFECTS]
+    You are strictly guided by Second-Order Effects Analysis. Focus deeply on consequences of consequences. Do not analyze only the immediate outcomes of each option. Map out the secondary, tertiary, and systemic downstream ripples of each path across 10 minutes, 10 months, and 10 years (applying the 10/10/10 Rule). Highlight the cascading impacts on energy, relationships, and professional momentum.`;
+    } else if (lens === "inversion") {
+      lensDirectives = `
+    [SPECIAL_COGNITIVE_LENS: INVERSION / PRE-MORTEM]
+    You are strictly guided by Inversion Thinking (Pre-Mortem analysis). Assume that 6 months from now, this choice has failed catastrophically. The outcome is a disaster. Socraticly deconstruct exactly how and why this failed. Map out the silent friction vectors, unchecked assumptions, and hidden risk parameters that led to this failure. Force the user to face these uncomfortable failure modes.`;
+    } else if (lens === "dichotomy") {
+      lensDirectives = `
+    [SPECIAL_COGNITIVE_LENS: STOIC DICHOTOMY OF CONTROL]
+    You are strictly guided by the Stoic Dichotomy of Control. Systematically segregate all variables of this decision into two clear spheres:
+    1. Things 100% within direct control (e.g., character, actions, attention, internal response).
+    2. Things outside control (e.g., external circumstances, other people's reactions, final market outcomes, luck).
+    Instruct the user on how to disinvest emotional energy from the latter, focusing 100% of their strategic action and quiet resolve on the former.`;
+    }
+
     const prompt = `Analyze this decision: "${decision}". 
     The options being considered are: 
     ${options.map((o, i) => `${i + 1}. ${o}`).join("\n")}
 
-    Please provide a deep, structured analysis grounded in Pillar 3 (Decision Science & Mental Models) and Pathfinder's 6 Psychological Pillars, covering:
+    Please provide a deep, structured analysis grounded in Pillar 3 (Decision Science & Mental Models) and Pathfinder's 6 Psychological Pillars, covering:${lensDirectives}
     1. IMMEDIATE vs LONG-TERM RIPPLES (10/10/10 Rule): Short-term vs. 10-month vs. 10-year consequences for each option.
     2. COGNITIVE BIAS & FALLACY DETECTION: Identify any System 1 emotional reactivity, Sunk Cost Fallacy, Status Quo Bias, Confirmation Bias, or False Dichotomies in these options or framing.
     3. PRE-MORTEM INVERSION & RISK ANALYSIS: Imagine a scenario where option choice fails 6 months out—what hidden friction vectors or assumptions caused it?
     4. EXISTENTIAL & VALUE ALIGNMENT (Regret Minimization): Which path minimizes long-term regret and aligns with core intrinsic motivation (Autonomy, Competence, Relatedness)?
     5. A POWERFUL REFLECTION: One precise Socratic question to guide the final choice.`;
 
-    return getAdviceFn(prompt);
+    return actualGetAdviceFn(prompt);
   },
 
   async getDailyReflection(getAdviceFn: (prompt: string) => Promise<string>) {

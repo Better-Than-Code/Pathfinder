@@ -283,7 +283,7 @@ Use this fresh web information directly in your answer. Integrate these details 
   const systemInstruction = buildSystemPrompt(context, persona);
 
   const response = await generateContentWithFallback({
-    model: "gemini-2.5-flash",
+    model: "gemini-3.6-flash",
     contents,
     config: {
       responseMimeType: "application/json",

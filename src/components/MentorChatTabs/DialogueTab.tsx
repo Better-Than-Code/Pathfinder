@@ -10,24 +10,7 @@ import { socialService } from "../../services/socialService";
 import { getMoodById, MOODS } from "../../constants";
 import { parseMentorResponse } from "../../utils/mentorParsing";
 
-const PERSONAS = [
-  { 
-    id: "classic_baseline", 
-    name: "Engine A: Classic Baseline", 
-    icon: Zap, 
-    title: "Original Unadorned Pathfinder Engine", 
-    description: "Standard baseline prompt focused purely on general life mentoring without persona overlays.",
-    badge: "Classic Baseline"
-  },
-  { 
-    id: "engine_b_council", 
-    name: "Engine B: Dynamic Council Engine", 
-    icon: Compass, 
-    title: "Auto-Context Multi-Mentor Ensemble", 
-    description: "Automatically analyzes conversation context to blend Socratic, Jungian, Stoic, Adlerian & Pathfinder mentors into a complete insight.",
-    badge: "Socratic • Jungian • Stoic • Adlerian • Pathfinder"
-  },
-];
+// DialogueTab has been updated to focus solely on the Classic Baseline Engine.
 
 export interface DialogueTabProps {
   messages: Message[];
@@ -127,22 +110,7 @@ DIRECTIVE:
       .finally(() => setIsGroundingActive(false));
   };
 
-  const [activePersonaId, setActivePersonaId] = useState<string>(() => mentorService.getActivePersona());
-  const [isPersonaSelectorOpen, setIsPersonaSelectorOpen] = useState(false);
 
-  const activePersonaObj = PERSONAS.find(p => p.id === activePersonaId) || PERSONAS[0];
-  const PersonaIcon = activePersonaObj.icon;
-
-  const handleSelectPersona = (id: string) => {
-    mentorService.setActivePersona(id);
-    setActivePersonaId(id);
-    setIsPersonaSelectorOpen(false);
-    const selected = PERSONAS.find(p => p.id === id);
-    if (selected) {
-      setGroundingNotification(`Persona switched to: ${selected.name}`);
-      setTimeout(() => setGroundingNotification(null), 4000);
-    }
-  };
 
   const handleGroundingResult = (result: any) => {
     try {
@@ -204,59 +172,9 @@ DIRECTIVE:
             <span className="text-[10px] uppercase font-bold tracking-widest text-natural-muted">Consultation</span>
           </div>
 
-          <div className="relative border-l border-natural-border/50 pl-4">
-            <button
-              onClick={() => setIsPersonaSelectorOpen(!isPersonaSelectorOpen)}
-              className="flex items-center gap-2 text-[10px] uppercase font-bold tracking-widest text-natural-heading hover:text-natural-sage transition-colors py-1 px-2.5 bg-white/60 hover:bg-white rounded-full border border-natural-border/60 shadow-xs"
-            >
-              <PersonaIcon size={12} className="text-natural-sage" />
-              <span>{activePersonaObj.name}</span>
-              <ChevronDown size={10} className={`transition-transform duration-200 ${isPersonaSelectorOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            <AnimatePresence>
-              {isPersonaSelectorOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.95 }}
-                  className="absolute top-full left-4 mt-2 w-80 bg-white border border-natural-border/80 shadow-2xl rounded-2xl p-2.5 z-50 space-y-2"
-                >
-                  <div className="px-2.5 py-1 text-[9px] uppercase font-black tracking-widest text-natural-muted/80 flex items-center justify-between border-b border-natural-border/30 pb-1.5">
-                    <span>Select Intelligence Engine</span>
-                    <Sparkles size={10} className="text-natural-sage" />
-                  </div>
-
-                  {PERSONAS.map((p) => {
-                    const Icon = p.icon;
-                    const isSelected = p.id === activePersonaId || (p.id === "engine_b_council" && activePersonaId === "pathfinder_synthesis");
-                    return (
-                      <button
-                        key={p.id}
-                        onClick={() => handleSelectPersona(p.id)}
-                        className={`w-full flex flex-col p-3 rounded-xl text-left transition-all ${isSelected ? 'bg-natural-sage/10 text-natural-sage font-bold border border-natural-sage/30' : 'hover:bg-natural-sub/50 text-natural-text border border-transparent'}`}
-                      >
-                        <div className="flex items-center justify-between w-full mb-1">
-                          <div className="flex items-center gap-2">
-                            <div className={`p-1.5 rounded-lg ${isSelected ? 'bg-natural-sage text-white' : 'bg-natural-sub text-natural-muted'}`}>
-                              <Icon size={12} />
-                            </div>
-                            <span className="text-xs font-bold text-natural-heading">{p.name}</span>
-                          </div>
-                          {isSelected && <CheckCircle2 size={14} className="text-natural-sage shrink-0" />}
-                        </div>
-                        <p className="text-[10px] text-natural-muted leading-relaxed font-normal mb-1.5">
-                          {p.description}
-                        </p>
-                        <div className="text-[9px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-md bg-natural-sub/60 text-natural-muted self-start">
-                          {p.badge}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
+          <div className="flex items-center gap-2 border-l border-natural-border/50 pl-4 text-[10px] uppercase font-bold tracking-widest text-natural-heading">
+            <Zap size={12} className="text-natural-sage" />
+            <span>Classic Baseline Engine</span>
           </div>
 
           <Tooltip content="Reset consultation and start fresh" side="bottom">

@@ -164,7 +164,16 @@ export default function UserProfile() {
       const personalContent = `Name: ${demographics.name || ""}\nAge: ${demographics.age || ""}\nProfession: ${demographics.profession || ""}\nLocation: ${demographics.location || ""}\nRelationship: ${demographics.relationship || ""}\nSpouseName: ${demographics.spouseName || ""}\nSpouseRole: ${demographics.spouseRole || ""}\nHasChildren: ${demographics.hasChildren || false}\nChildrenCount: ${demographics.childrenCount || ""}\nChildrenList: ${JSON.stringify(safeChildrenList)}\nRoles: ${JSON.stringify(safeRoles)}\nMissionStatement: ${missionStatement || ""}\nVisionShort: ${vision.shortTerm || ""}\nVisionLong: ${vision.longTerm || ""}\nCoreValues: ${demographics.coreValues || ""}\nDietaryPreferences: ${demographics.dietaryPreferences || ""}\nSleepHabits: ${demographics.sleepHabits || ""}\nEnergyCycles: ${demographics.energyCycles || ""}\nPersonalityType: ${demographics.personalityType || ""}\nSocialLandscape: ${socialString}\n\n[HISTORY]\n[EARLY_LIFE]\n${earlyLife || ""}\n\n[RECENT_EVENTS]\n${JSON.stringify(recentEvents)}`;
 
       const memories = memoryService.getMemories();
-      const personalId = memories.find(m => m.category === "personal" && (m.subCategory === "Profile" || (m.content.includes("Age:") && !m.tags?.includes("habit"))))?.id || Math.random().toString(36).substr(2, 9);
+      const personalId = memories.find(m => 
+        m.category === "personal" && 
+        (m.subCategory === "Profile" || 
+          (m.content.includes("Name:") && 
+           m.content.includes("Age:") && 
+           m.content.includes("Profession:") && 
+           !m.tags?.includes("habit") && 
+           !m.tags?.includes("social_matrix") && 
+           !m.tags?.includes("family")))
+      )?.id || Math.random().toString(36).substr(2, 9);
 
       memoryService.upsertMemory(personalId, personalContent, "personal", undefined, ["profile"], "Profile");
       socialService.savePeople(safePeople);
@@ -373,7 +382,6 @@ export default function UserProfile() {
           </div>
         </div>
       </div>
-
       {/* Data Portability Section */}
       <div className="pt-8 space-y-6">
         <h4 className="text-[10px] uppercase font-black tracking-[0.2em] text-natural-clay border-b border-natural-border/30 pb-2 flex items-center justify-between">

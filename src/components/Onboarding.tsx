@@ -159,7 +159,16 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
 
       // Find if we already have it first to prevent duplicates
       const memories = memoryService.getMemories();
-      const personalId = memories.find(m => m.category === "personal" && (m.subCategory === "Profile" || (m.content.includes("Age:") && !m.tags?.includes("habit"))))?.id;
+      const personalId = memories.find(m => 
+        m.category === "personal" && 
+        (m.subCategory === "Profile" || 
+          (m.content.includes("Name:") && 
+           m.content.includes("Age:") && 
+           m.content.includes("Profession:") && 
+           !m.tags?.includes("habit") && 
+           !m.tags?.includes("social_matrix") && 
+           !m.tags?.includes("family")))
+      )?.id;
 
       if (personalId) {
         memoryService.upsertMemory(personalId, personalContent, "personal", undefined, ["profile"], "Profile");

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle2, Flame, Plus, Trash2, Check } from "lucide-react";
+import { CheckCircle2, Flame, Plus, Trash2, Check, ExternalLink, Shield } from "lucide-react";
 import { Tooltip } from "../Tooltip";
 import { FocusItem, getTodayStr } from "../../services/focusService";
 
@@ -11,6 +11,7 @@ interface FocusManagerProps {
   handleDeleteFocus: (id: string) => void;
   handleToggleCompletion: (id: string) => void;
   handleAddHabit: (content: string, recurrence: "daily" | "weekly") => void;
+  onNavigate?: (tab: "vault" | "chat" | "profile") => void;
 }
 
 export default function FocusManager({
@@ -20,6 +21,7 @@ export default function FocusManager({
   handleDeleteFocus,
   handleToggleCompletion,
   handleAddHabit,
+  onNavigate,
 }: FocusManagerProps) {
   const [newHabitText, setNewHabitText] = useState("");
   const [recurrence, setRecurrence] = useState<"daily" | "weekly">("daily");
@@ -39,7 +41,19 @@ export default function FocusManager({
     <section className="card-natural p-6 md:p-8 space-y-6">
       <div className="flex justify-between items-center text-natural-muted">
         <div>
-          <h2 className="text-[10px] font-black uppercase tracking-[0.2em] text-natural-heading">Habits & Focus Tracker</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-[10px] font-black uppercase tracking-[0.2em] text-natural-heading">Habits & Focus Tracker</h2>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate("profile")}
+                className="text-[8px] font-bold uppercase tracking-wider text-natural-clay hover:underline flex items-center gap-0.5 bg-natural-clay/10 px-2 py-0.5 rounded-full"
+                title="Manage habits in main source (Identity Vault)"
+              >
+                <Shield size={10} /> Main Source
+              </button>
+            )}
+          </div>
           <p className="text-[10px] text-natural-muted mt-0.5">Tick off habits to track completion frequency</p>
         </div>
         <button
@@ -101,7 +115,7 @@ export default function FocusManager({
       <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1 scrollbar-hide">
         {focusItems.length === 0 ? (
           <div className="text-center py-8 border-2 border-dashed border-natural-border/40 rounded-3xl space-y-2">
-            <p className="text-xs text-natural-muted font-medium">No habits registered yet.</p>
+            <p className="text-xs text-natural-muted font-medium">No habits registered in Identity Vault.</p>
             <button
               type="button"
               onClick={() => setIsAdding(true)}
@@ -141,12 +155,17 @@ export default function FocusManager({
                     <Check size={14} strokeWidth={3} className={isDoneToday ? "opacity-100" : "opacity-0 group-hover:opacity-100"} />
                   </button>
 
-                  {/* Content */}
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-xs font-serif leading-snug transition-all ${
-                      isDoneToday ? "line-through text-natural-muted/70 italic" : "text-natural-heading font-medium"
+                  {/* Content - Clickable to open Identity Vault main source */}
+                  <div 
+                    className="flex-1 min-w-0 cursor-pointer group/content"
+                    onClick={() => onNavigate?.("profile")}
+                    title="Click to view/edit habit in main source (Identity Vault)"
+                  >
+                    <p className={`text-xs font-serif leading-snug transition-all flex items-center gap-1.5 ${
+                      isDoneToday ? "line-through text-natural-muted/70 italic" : "text-natural-heading font-medium group-hover/content:text-natural-clay"
                     }`}>
-                      {item.content}
+                      <span>{item.content}</span>
+                      <ExternalLink size={11} className="opacity-0 group-hover/content:opacity-100 transition-opacity text-natural-clay shrink-0" />
                     </p>
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                       <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${
@@ -171,7 +190,18 @@ export default function FocusManager({
 
                   {/* Actions */}
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Tooltip content="Remove habit">
+                    {onNavigate && (
+                      <Tooltip content="Edit in Identity Vault">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate("profile")}
+                          className="p-1.5 text-natural-muted hover:text-natural-clay transition-colors rounded-lg hover:bg-natural-clay/10"
+                        >
+                          <Shield size={13} />
+                        </button>
+                      </Tooltip>
+                    )}
+                    <Tooltip content="Delete from main source">
                       <button
                         type="button"
                         onClick={() => handleDeleteFocus(item.id)}
@@ -190,3 +220,4 @@ export default function FocusManager({
     </section>
   );
 }
+

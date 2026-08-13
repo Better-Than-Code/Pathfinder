@@ -55,7 +55,7 @@
 **Objective:** Further streamline `MemoryVault.tsx` (~1,000 lines) by moving heavy state and side-effects out of the main view component.
 
 - [x] Extract Add/Edit Memory form into `MemoryVault/MemoryEditorModal.tsx`
-- [x] Extract Book Search and Image Generation side-effects into custom hooks (e.g., `useMemorySearch.ts`, `useMemoryImages.ts`)
+- [x] Extract Book Search side-effects into custom hooks (`useMemorySearch.ts`) and streamline category badges
 - [x] Move `parseProfileMemory` and `parseHabitText` from `MemoryVault.tsx` into `src/utils/memoryParsing.ts`
 
 ## Phase 9: Onboarding Refactoring (✅ COMPLETE)
@@ -176,5 +176,37 @@
 - [x] **Search Query Refinement (`server/mentor/thoughtEngine.ts`):** Replaced LLM query generator with an algorithmic NLP keyword extraction pipeline.
 - [x] **Extractive Text Summarization (`server/mentor/thoughtEngine.ts`):** Replaced intermediate LLM summarization with lead-paragraph and word frequency scoring algorithm.
 - [x] **Opening Reflection Greeting (`server/mentor/thoughtEngine.ts`):** Replaced LLM greeting generation with a context-aware template engine.
+
+## Phase 27: Precision Profile Engine (RAG Vector Search, Temporal Recency, & Socratic Verification) (✅ COMPLETE)
+**Objective:** Elevate memory retrieval precision and profile responsiveness without adding new form fields, grounding the Mentor in semantically relevant, time-weighted context while maintaining total user control.
+
+- [x] **Semantic Vector Search (RAG Engine)**: Implemented Cosine similarity TF-IDF vector retrieval with conceptual expansion maps so mentor prompts automatically surface semantically matching memories (e.g. matching "overwhelmed" with "burnout" or "career goals") without requiring exact word overlap.
+- [x] **Temporal Recency & Anchor Weighting**: Implemented exponential time-decay scoring algorithm (`e^(-0.023 * ageDays)`) for transient daily thoughts while structurally protecting immutable foundational pillars (origin story, core values, family matrix) at 100% permanent relevance.
+- [x] **Transparent Socratic Verification**: Integrated granular per-item 1-click review, edit, and deletion controls in the AutoExtract modal and Memory Vault cards so the user maintains absolute sovereignty over their profile data.
+
+## Phase 28: Modular Brain Architecture (Compartmentalized Cognitive Lobes) (🚀 IN PROGRESS)
+**Objective:** Modularize the cognitive brain and mentor intelligence engine into pluggable, decoupled cognitive lobes (`/src/brain/`) for enhanced clarity, intuitive reasoning, and extensible growth.
+
+- [ ] **Unified Brain Directory & Facade (`/src/brain/index.ts`)**: Establish a clean central Brain Core orchestrator to coordinate all cognitive sub-systems.
+- [ ] **Perception Lobe (`/src/brain/lobes/perception/`)**: Compartmentalize NLP entity extraction, social relationship parsing, and URL/document intake.
+- [ ] **Memory & Retrieval Lobe (`/src/brain/lobes/memory/`)**: Compartmentalize RAG vector search, cognitive graph traversal, and temporal recency decay scoring.
+- [ ] **Synthesis & Reasoning Lobe (`/src/brain/lobes/synthesis/`)**: Compartmentalize prompt assembly, daily reflection generation, and context formulation.
+- [ ] **Metacognition & Verification Lobe (`/src/brain/lobes/metacognition/`)**: Compartmentalize knowledge extraction, profile gap detection, and Socratic verification audits.
+
+## Phase 29: The Sovereign Mentor Core (Proactive Accountability, Socratic Pedagogy, & Persona Calibration) (✅ COMPLETE)
+**Objective:** Sharpen the Pathfinder engine from a reactive companion into an active, authoritative, and profoundly wise life mentor that proactively tracks commitments, anchors hard choices in classic mental models, and Socraticly interrogates cognitive loops.
+
+- [x] **Active Gap Analysis & Discrepancy Detection**:
+  - Implemented a robust daily discrepancy detector evaluating active high-priority habits and core goals against recent memory logs.
+  - Dynamically injected high-relevance "Discrepancy Alerts" directly into the home screen greeting and starting chat prompt.
+- [x] **Pedagogical Anchoring (Socratic Decision Frameworks)**:
+  - Embedded classic mental models (First Principles, Second-Order Effects, Inversion, Stoic Dichotomy) into the `DecisionLab` workflow.
+  - Allowed users to select a specific cognitive lens for their active decision, triggering a guided Socratic analysis orchestrated by the Mentor.
+- [x] **Deep Persona Tuning & Cognitive Loop Interrogation**:
+  - Calibrated the system persona prompts to strike the optimal balance of a warm, trusted ally and an uncompromising Socratic examiner.
+  - Upgraded promptBuilder.ts system prompts to spot cognitive biases, unhelpful mental loops, and rationalizations, Socraticly interrogating them.
+
+
+
 
 

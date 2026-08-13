@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { User, Target, Save, CheckCircle2, ChevronRight, ChevronDown, AlertCircle, Pencil, Check, X, Shield, Users, Heart, Bookmark, MessageSquare, Sparkles, Plus, Clock, Trash2, Briefcase, GraduationCap, CircleUserRound, Quote, Activity, Flame, Ban, Coffee, TrendingUp } from "lucide-react";
 import { memoryService, Memory } from "../../services/memoryService";
+import { focusService } from "../../services/focusService";
 import { UserDemographics } from "../../types";
 import { parseHabitText } from '../../utils/memoryParsing';
 
@@ -75,6 +76,7 @@ export default function CoreIdentityTab({
     setHabitAction("practicing");
     setHabitFrequency("Daily");
     setIsAddingHabit(false);
+    focusService.syncWithMemoryVault();
     loadHabits();
   };
 
@@ -121,6 +123,7 @@ export default function CoreIdentityTab({
 
   const handleDeleteHabit = (id: string) => {
     memoryService.deleteMemory(id);
+    focusService.syncWithMemoryVault();
     loadHabits();
   };
 
@@ -129,12 +132,30 @@ export default function CoreIdentityTab({
       <section className="space-y-4 md:space-y-6">
         <div className="flex justify-between items-center group px-1">
           <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Core Identity Architecture</h3>
-          <button 
-            onClick={() => setIsEditingDemographics(!isEditingDemographics)}
-            className="text-[10px] font-black uppercase text-natural-clay transition-opacity flex items-center gap-1"
-          >
-            {isEditingDemographics ? <X size={12}/> : <Pencil size={12} />} {isEditingDemographics ? "Cancel" : "Refine Identifiers"}
-          </button>
+          {isEditingDemographics ? (
+            <div className="flex gap-2 animate-fade-in">
+              <button 
+                onClick={() => setIsEditingDemographics(false)}
+                className="text-[10px] font-black uppercase text-natural-muted hover:text-natural-heading transition-colors flex items-center gap-1 border border-natural-border/20 px-3 py-1.5 rounded-lg"
+              >
+                <X size={10}/> Cancel
+              </button>
+              <button 
+                onClick={handleSave}
+                disabled={isSaving}
+                className="text-[10px] font-black uppercase text-white bg-natural-clay hover:opacity-90 disabled:opacity-50 transition-colors flex items-center gap-1 px-3 py-1.5 rounded-lg"
+              >
+                {isSaving ? "Saving..." : "Save"} <Check size={10} />
+              </button>
+            </div>
+          ) : (
+            <button 
+              onClick={() => setIsEditingDemographics(true)}
+              className="text-[10px] font-black uppercase text-natural-clay hover:text-natural-heading transition-colors flex items-center gap-1 border border-natural-clay/25 px-3 py-1.5 rounded-lg"
+            >
+              <Pencil size={10} /> Refine Identifiers
+            </button>
+          )}
         </div>
 
         <div className="space-y-4 md:space-y-6">
@@ -168,7 +189,7 @@ export default function CoreIdentityTab({
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1 md:col-span-2">
                 <label className="text-[8px] uppercase tracking-[0.2em] font-black text-natural-muted/60 font-mono">Lifework (Profession)</label>
                 {isEditingDemographics ? (
                   <input type="text" className="w-full bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-lg serif italic text-natural-heading" value={demographics.profession} onChange={e => setDemographics(prev => ({ ...prev, profession: e.target.value }))} placeholder="e.g. Independent Craft" />
@@ -176,41 +197,7 @@ export default function CoreIdentityTab({
                   <p className="text-xl serif text-natural-heading">{demographics.profession || <span className="text-natural-muted/20">...</span>}</p>
                 )}
               </div>
-
-              <div className="space-y-1">
-                <label className="text-[8px] uppercase tracking-[0.2em] font-black text-natural-muted/60 font-mono">Personality Archetype</label>
-                {isEditingDemographics ? (
-                  <input type="text" className="w-full bg-transparent border-b border-natural-border py-1 focus:outline-none focus:border-natural-clay text-lg serif italic text-natural-heading" value={demographics.personalityType} onChange={e => setDemographics(prev => ({ ...prev, personalityType: e.target.value }))} placeholder="e.g. INFJ-A" />
-                ) : (
-                  <p className="text-xl serif text-natural-heading">{demographics.personalityType || <span className="text-natural-muted/20">...</span>}</p>
-                )}
-              </div>
             </div>
-          </div>
-
-          {/* FOUNDATIONAL SELF-NARRATIVE (ORIGINS) */}
-          <div className={`p-5 sm:p-8 transition-all duration-500 rounded-2xl md:rounded-3xl ${isEditingDemographics ? "bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)] ring-1 ring-natural-clay/10" : "bg-white/40 group hover:bg-white/60"} animate-fade-in`}>
-            <div className="flex items-center gap-2.5 mb-4 border-b border-natural-border/10 pb-3 opacity-80 group-hover:opacity-100 transition-opacity">
-              <Quote size={14} className="text-natural-clay rotate-180 shrink-0" />
-              <h4 className="text-[9px] uppercase tracking-[0.2em] font-black text-natural-muted">Format & Origin Story</h4>
-            </div>
-            {isEditingDemographics ? (
-              <div className="space-y-2">
-                <label className="text-[8px] uppercase tracking-[0.2em] font-black text-natural-muted/60 font-mono block">Foundational Roots & Early Heritage</label>
-                <textarea 
-                  className="w-full bg-natural-sub/20 border border-transparent hover:bg-natural-sub/30 p-4 rounded-xl text-xs serif italic text-natural-heading leading-relaxed focus:outline-none focus:bg-white focus:border-natural-clay/30 min-h-[140px] resize-none transition-all"
-                  value={earlyLife}
-                  onChange={e => setEarlyLife(e.target.value)}
-                  placeholder="Introduce your early beginnings, key upbringing aspects, and heritage memories..."
-                />
-              </div>
-            ) : (
-              <div className="prose prose-sm max-w-none">
-                <p className="text-xs serif italic text-natural-heading leading-relaxed opacity-90 whitespace-pre-wrap">
-                  {earlyLife || <span className="text-natural-muted/40">Formulate your narrative background here or edit markers to enter your roots story...</span>}
-                </p>
-              </div>
-            )}
           </div>
 
           {/* BIOLOGICAL RHYTHM CARD */}
@@ -283,11 +270,14 @@ export default function CoreIdentityTab({
       </section>
 
       <section className="space-y-4 animate-fade-in">
+        <div className="px-1">
+          <h3 className="text-[10px] uppercase tracking-[0.4em] font-black text-natural-muted">Moral Compass & Core Truths</h3>
+        </div>
         <div className={`card-natural p-6 sm:p-8 md:p-12 transition-all duration-500 rounded-2xl md:rounded-3xl bg-natural-heading text-white selection:bg-white/20`}>
             <div className="space-y-4 md:space-y-6">
               <div className="flex items-center gap-3">
                 <Sparkles size={14} className="text-natural-sage" />
-                <label className="text-[10px] uppercase tracking-[0.4em] font-black text-white/40 font-mono">Moral Compass & Core Truths</label>
+                <label className="text-[10px] uppercase tracking-[0.4em] font-black text-white/40 font-mono">Deep Declarations</label>
               </div>
               {isEditingDemographics ? (
                 <textarea 
@@ -304,6 +294,34 @@ export default function CoreIdentityTab({
             </div>
         </div>
       </section>
+
+      {/* INLINE DEMOGRAPHICS CONTROL BAR */}
+      {isEditingDemographics && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 animate-fade-in bg-white/40 p-5 rounded-2xl border border-natural-border/20">
+          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-natural-muted font-bold font-mono">
+            <span className="h-2 w-2 rounded-full bg-natural-clay animate-pulse" />
+            Unsaved modifications active
+          </div>
+          <div className="flex gap-2.5 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setIsEditingDemographics(false)}
+              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl text-[9px] uppercase font-black tracking-widest text-natural-muted hover:text-natural-heading bg-natural-sub/40 hover:bg-natural-sub transition-all"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving}
+              className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl text-[9px] uppercase font-black tracking-widest text-white bg-natural-clay hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 shadow-md shadow-natural-clay/10"
+            >
+              {isSaving ? "Saving..." : "Seal Identity"}
+              <Check size={12} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* HABITS & LIFE RHYTHMS */}
       <section className="space-y-4 md:space-y-6">

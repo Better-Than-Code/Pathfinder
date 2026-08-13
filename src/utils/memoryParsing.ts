@@ -2,7 +2,9 @@ export const parseProfileMemory = (content: string) => {
   const details: any = {};
   
   const getField = (key: string): string => {
-    const regex = new RegExp(`^${key}:\\s*(.*)$`, "m");
+    // Match only horizontal whitespace ([^\S\r\n]) instead of \s (which matches newlines)
+    // to prevent empty fields from matching the next line via lookahead.
+    const regex = new RegExp(`^${key}:[^\\S\\r\\n]*(.*)$`, "m");
     const match = content.match(regex);
     if (!match) return "";
     return match[1].trim();
@@ -68,6 +70,25 @@ export const parseProfileMemory = (content: string) => {
     details.recentEvents = [];
   }
 
+  // Self-heal and clean up any historically corrupted fields (due to lookahead of empty fields matching subsequent lines)
+  const profileKeys = [
+    "Name", "PreferredName", "Age", "Profession", "Location", "Relationship", 
+    "SpouseName", "SpouseRole", "HasChildren", "ChildrenCount", "ChildrenList", 
+    "Roles", "MissionStatement", "VisionShort", "VisionLong", "CoreValues", 
+    "DietaryPreferences", "SleepHabits", "EnergyCycles", "PersonalityType", "SocialLandscape"
+  ];
+  for (const k of Object.keys(details)) {
+    if (typeof details[k] === "string") {
+      const val = details[k].trim();
+      for (const pKey of profileKeys) {
+        if (val.startsWith(`${pKey}:`)) {
+          details[k] = "";
+          break;
+        }
+      }
+    }
+  }
+
   return details;
 }
 
@@ -116,3 +137,120 @@ export const parseHabitText = (content: string) => {
 
   return { action, text, frequency };
 }
+
+export interface BulletEntry {
+  raw: string;
+  title: string;
+  detail: string;
+  tags: string[];
+}
+
+export const parseBulletList = (content: string): BulletEntry[] => {
+  if (!content) return [];
+  
+  // Split by newline and check if they look like bullet points
+  const lines = content.split("\n").map(l => l.trim()).filter(Boolean);
+  const bulletLines = lines.filter(l => l.startsWith("•") || l.startsWith("-") || l.startsWith("*") || l.match(/^\d+\./));
+  
+  if (bulletLines.length === 0) return [];
+  
+  return bulletLines.map(line => {
+    // Clean bullet marker from the start
+    let cleanLine = line.replace(/^[•\-\*\s]+/, "").replace(/^\d+\.\s*/, "").trim();
+    
+    // Check if there is an inline tags pattern like [tags: tag1, tag2] or (tags: tag1, tag2) at the end
+    let tags: string[] = [];
+    const tagsMatch = cleanLine.match(/\[tags?:\s*([^\]]+)\]/i) || cleanLine.match(/\(tags?:\s*([^)]+)\)/i);
+    if (tagsMatch) {
+      tags = tagsMatch[1].split(",").map(t => t.trim()).filter(Boolean);
+      cleanLine = cleanLine.replace(tagsMatch[0], "").trim();
+    }
+    
+    // Try splitting by standard title-detail delimiters: ": ", " — ", " - "
+    let title = "";
+    let detail = cleanLine;
+    
+    const splitIndex = cleanLine.indexOf(": ");
+    const dashIndex = cleanLine.indexOf(" — ");
+    const hyphenIndex = cleanLine.indexOf(" - ");
+    
+    let separatorIndex = -1;
+    let separatorLength = 0;
+    
+    const indices = [
+      { idx: splitIndex, len: 2 },
+      { idx: dashIndex, len: 3 },
+      { idx: hyphenIndex, len: 3 }
+    ].filter(item => item.idx !== -1).sort((a, b) => a.idx - b.idx);
+    
+    if (indices.length > 0) {
+      separatorIndex = indices[0].idx;
+      separatorLength = indices[0].len;
+    }
+    
+    if (separatorIndex !== -1 && separatorIndex < 40) { // Keep title reasonably short to avoid splitting full sentences
+      title = cleanLine.substring(0, separatorIndex).trim();
+      detail = cleanLine.substring(separatorIndex + separatorLength).trim();
+    }
+    
+    return {
+      raw: line,
+      title,
+      detail,
+      tags
+    };
+  });
+};
+
+export interface SocialMemoryDetail {
+  name: string;
+  type: "family" | "friend" | "acquaintance" | "connection";
+  role?: string;
+  roleInLife?: string;
+  insight?: string;
+}
+
+export const parseSocialMemory = (content: string): SocialMemoryDetail | null => {
+  const lowercase = content.toLowerCase();
+  const isFamily = lowercase.startsWith("family member:") || lowercase.includes("family member:");
+  const isSocial = lowercase.startsWith("social connection:") || lowercase.includes("social connection:") || lowercase.includes("social member:");
+  
+  if (!isFamily && !isSocial) return null;
+  
+  // Parse Name
+  let name = "";
+  const nameMatch = content.match(/(?:Family member|Social connection|Social member):\s*([^,\n]+)/i);
+  if (nameMatch) {
+    name = nameMatch[1].trim();
+  }
+  
+  // Parse Role / Family Role
+  let role = "";
+  const roleMatch = content.match(/Role:\s*([^,\n]+)/i) || content.match(/Family Role:\s*([^,\n]+)/i);
+  if (roleMatch) {
+    role = roleMatch[1].trim();
+  }
+  
+  // Parse Role in Life
+  let roleInLife = "";
+  const roleInLifeMatch = content.match(/Role in life:\s*([^,\n]+)/i);
+  if (roleInLifeMatch) {
+    roleInLife = roleInLifeMatch[1].trim();
+  }
+  
+  // Parse Insight
+  let insight = "";
+  const insightMatch = content.match(/Recent insight:\s*["']?([^"\n]+)["']?/i);
+  if (insightMatch) {
+    insight = insightMatch[1].trim();
+  }
+  
+  return {
+    name,
+    type: isFamily ? "family" : "connection",
+    role: role || undefined,
+    roleInLife: roleInLife || undefined,
+    insight: insight || undefined
+  };
+};
+

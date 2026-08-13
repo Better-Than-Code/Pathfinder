@@ -3,6 +3,7 @@ import { Database, Quote, MessageSquare } from "lucide-react";
 import { motion } from "motion/react";
 import { Memory, memoryService } from "../../services/memoryService";
 import { Tooltip } from "../Tooltip";
+import SharedMemoryRenderer from "../MemoryVault/SharedMemoryRenderer";
 
 interface VaultEchoProps {
   vaultEcho: Memory | null;
@@ -35,11 +36,8 @@ export default function VaultEcho({ vaultEcho, setVaultEcho, onStartChat }: Vaul
         </div>
       </div>
       
-      <div className="relative">
-        <Quote size={30} className="absolute -top-5 -left-3 text-natural-sage opacity-10 sm:w-10 sm:h-10 sm:-top-6 sm:-left-4" />
-        <p className="text-base sm:text-lg md:text-xl serif italic text-natural-text leading-relaxed mb-6 sm:mb-8 md:mb-10 max-w-2xl relative z-10 pl-2">
-          "{vaultEcho.content.replace(/^• /, '')}"
-        </p>
+      <div className="relative mb-6 sm:mb-8 md:mb-10 max-w-2xl relative z-10">
+        <SharedMemoryRenderer memo={vaultEcho} compact={true} />
       </div>
 
       <div className="flex flex-wrap gap-3 sm:gap-4 items-center">

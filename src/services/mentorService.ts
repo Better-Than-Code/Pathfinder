@@ -14,7 +14,7 @@ export type { Attachment, MentorResponse };
 export const mentorService = {
   // Persona State Management
   getActivePersona(): string {
-    return localStorage.getItem("pathfinder_active_persona") || "pathfinder_synthesis";
+    return localStorage.getItem("pathfinder_active_persona") || "classic_baseline";
   },
 
   setActivePersona(personaId: string) {
@@ -191,8 +191,8 @@ export const mentorService = {
     return cognitiveModules.summarizeWebContent(url, content, (p) => this.getAdvice(p) as Promise<string>);
   },
 
-  startDecisionAnalysis(decision: string, options: string[]) {
-    return cognitiveModules.startDecisionAnalysis(decision, options, (p) => this.getAdvice(p) as Promise<string>);
+  startDecisionAnalysis(decision: string, options: string[], lens?: string) {
+    return cognitiveModules.startDecisionAnalysis(decision, options, lens, (p) => this.getAdvice(p) as Promise<string>);
   },
 
   getDailyReflection() {

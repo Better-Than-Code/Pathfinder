@@ -128,7 +128,7 @@ function normalizeNumbers(str: string): string {
  * Checks if two strings are duplicate or semantically highly redundant.
  * Uses exact match, a stopword-filtered Jaccard token index, character trigram overlays, and token-level subset containment.
  */
-function isDuplicateString(str1: string, str2: string): boolean {
+export function isDuplicateString(str1: string, str2: string): boolean {
   // If they are JSON book/media objects, compare titles and authors
   if (str1.includes('"title"') && str2.includes('"title"')) {
     try {
@@ -251,7 +251,7 @@ function isDuplicateString(str1: string, str2: string): boolean {
 /**
  * Merges two highly matching details, preserving the base information while adding chronological transitions cleanly.
  */
-function mergeTwoDetails(oldStr: string, newStr: string): string {
+export function mergeTwoDetails(oldStr: string, newStr: string): string {
   const o = oldStr.trim();
   const n = newStr.trim();
   
@@ -278,10 +278,26 @@ function mergeTwoDetails(oldStr: string, newStr: string): string {
   return `${baseOld} (Updated: ${n})`;
 }
 
+const changeListeners: (() => void)[] = [];
+
+function notifyChangeListeners() {
+  changeListeners.forEach(cb => {
+    try {
+      cb();
+    } catch (err) {
+      console.error("Error in memory change listener:", err);
+    }
+  });
+}
+
 /**
  * Memory Service: Core persistence layer for user wisdom and context.
  */
 export const memoryService = {
+  registerChangeListener(cb: () => void) {
+    changeListeners.push(cb);
+  },
+
   /**
    * Retrieves all memories from persistent storage with safety parsing.
    */
@@ -357,6 +373,7 @@ export const memoryService = {
             m.id === existingSession.id ? { ...m, content: content.trim(), tags: Array.from(new Set([...(existingSession.tags || []), ...(tags || [])])), relatedEntityIds: Array.from(new Set([...(existingSession.relatedEntityIds || []), ...(relatedEntityIds || [])])) } : m
           );
           localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
+          notifyChangeListeners();
           return { ...existingSession, content: content.trim(), tags: Array.from(new Set([...(existingSession.tags || []), ...(tags || [])])), relatedEntityIds: Array.from(new Set([...(existingSession.relatedEntityIds || []), ...(relatedEntityIds || [])])) };
         }
       }
@@ -378,6 +395,7 @@ export const memoryService = {
           m.id === duplicate.id ? { ...m, content: mergedContent, tags: updatedTags, relatedEntityIds: updatedRelations } : m
         );
         localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
+        notifyChangeListeners();
         return { ...duplicate, content: mergedContent, tags: updatedTags, relatedEntityIds: updatedRelations };
       }
     } else {
@@ -409,6 +427,7 @@ export const memoryService = {
             m.id === existingList.id ? { ...m, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations } : m
           );
           localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
+          notifyChangeListeners();
           return { ...existingList, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations };
         }
 
@@ -420,6 +439,7 @@ export const memoryService = {
           m.id === existingList.id ? { ...m, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations } : m
         );
         localStorage.setItem(MEMORY_KEY, JSON.stringify(updatedMemories));
+        notifyChangeListeners();
         return { ...existingList, content: updatedContent, tags: updatedTags, relatedEntityIds: updatedRelations };
       }
     }
@@ -437,18 +457,21 @@ export const memoryService = {
       relatedEntityIds: relatedEntityIds || []
     };
     localStorage.setItem(MEMORY_KEY, JSON.stringify([newMemory, ...memories]));
+    notifyChangeListeners();
     return newMemory;
   },
 
   deleteMemory(id: string): void {
     const memories = this.getMemories();
     localStorage.setItem(MEMORY_KEY, JSON.stringify(memories.filter(m => m.id !== id)));
+    notifyChangeListeners();
   },
 
   restoreMemory(memory: Memory): void {
     const memories = this.getMemories();
     if (!memories.some(m => m.id === memory.id)) {
       localStorage.setItem(MEMORY_KEY, JSON.stringify([memory, ...memories]));
+      notifyChangeListeners();
     }
   },
 
@@ -458,6 +481,7 @@ export const memoryService = {
       m.id === id ? { ...m, content } : m
     );
     localStorage.setItem(MEMORY_KEY, JSON.stringify(updated));
+    notifyChangeListeners();
   },
 
   toggleForget(id: string): void {
@@ -466,6 +490,7 @@ export const memoryService = {
       m.id === id ? { ...m, isForgotten: !m.isForgotten } : m
     );
     localStorage.setItem(MEMORY_KEY, JSON.stringify(updated));
+    notifyChangeListeners();
   },
 
   getCurrentMood(): Memory | null {
@@ -490,6 +515,7 @@ export const memoryService = {
       isForgotten: !share
     };
     localStorage.setItem(MEMORY_KEY, JSON.stringify([newMood, ...memories]));
+    notifyChangeListeners();
   },
 
   upsertMemory(id: string, content: string, category: Memory["category"], imageUrl?: string, tags?: string[], subCategory?: string, relatedEntityIds?: string[]): void {
@@ -509,6 +535,7 @@ export const memoryService = {
         relatedEntityIds: Array.from(new Set([...(memories[index].relatedEntityIds || []), ...(relatedEntityIds || [])])) 
       };
       localStorage.setItem(MEMORY_KEY, JSON.stringify(memories));
+      notifyChangeListeners();
     } else {
       const newMemory: Memory = {
         id,
@@ -522,6 +549,7 @@ export const memoryService = {
         relatedEntityIds: relatedEntityIds || []
       };
       localStorage.setItem(MEMORY_KEY, JSON.stringify([newMemory, ...memories]));
+      notifyChangeListeners();
     }
   },
 
@@ -541,43 +569,105 @@ export const memoryService = {
   },
 
   /**
-   * Semantic search (keyword based) to retrieve most relevant context for a given prompt.
+   * Semantic Vector Search (RAG) + Temporal Decay Weighting + Immutable Anchor Protection.
    */
   getRelevantContext(query: string, limit: number = 8): string {
     const memories = this.getMemories().filter(m => !m.isForgotten);
     if (memories.length === 0) return "";
 
     const lowerQuery = query.toLowerCase();
-    const queryWords = lowerQuery.split(/\s+/).filter(w => w.length > 3);
+    const queryTokens = lowerQuery
+      .replace(/[^a-z0-9\s]/g, "")
+      .split(/\s+/)
+      .filter(w => w.length > 2 && !STOPWORDS.has(w))
+      .map(stemWord);
 
-    // Score memories by matching words and category
-    const scoredMemories = memories.map(m => {
-      let score = 0;
-      const contentLower = m.content.toLowerCase();
-      
-      // Match query words
-      queryWords.forEach(word => {
-        if (contentLower.includes(word)) score += 2;
-      });
+    // Concept expansion
+    const expandedTokens = new Set<string>(queryTokens);
+    const CONCEPT_MAP: Record<string, string[]> = {
+      overwhelmed: ["burnout", "workload", "stress", "anxiety", "pressure", "exhausted", "job", "work", "busy", "drained"],
+      burnout: ["overwhelmed", "workload", "stress", "exhausted", "fatigue", "job", "career"],
+      work: ["job", "career", "office", "profession", "boss", "colleague", "workload", "project", "client"],
+      sad: ["grief", "heavy", "down", "depressed", "sorrow", "crying", "heartbreak", "loss"],
+      goal: ["aspiration", "ambition", "target", "milestone", "future", "vision", "dream", "plan"],
+      relationship: ["partner", "wife", "husband", "friend", "family", "conflict", "love", "marriage", "date"],
+      health: ["body", "workout", "exercise", "sleep", "diet", "energy", "fitness", "medical"],
+      fear: ["anxiety", "worry", "scared", "phobia", "uncertainty", "dread", "insecurity"],
+      money: ["finance", "budget", "income", "salary", "debt", "savings", "wealth", "business"]
+    };
 
-      // Match category
-      if (lowerQuery.includes(m.category.toLowerCase())) score += 3;
-      
-      // Recency bonus: slightly prefer newer memories
-      const ageHours = (Date.now() - m.createdAt) / (1000 * 60 * 60);
-      if (ageHours < 24) score += 1;
-
-      return { memory: m, score };
+    queryTokens.forEach(t => {
+      if (CONCEPT_MAP[t]) {
+        CONCEPT_MAP[t].forEach(c => expandedTokens.add(stemWord(c)));
+      }
     });
 
-    // Sort by score and filter out zero-score unless it's very recent or high value
+    const now = Date.now();
+
+    // Score memories using Cosine TF-IDF + Concept Expansion + Temporal Recency
+    const scoredMemories = memories.map(m => {
+      const contentLower = m.content.toLowerCase();
+      const memTokens = contentLower
+        .replace(/[^a-z0-9\s]/g, "")
+        .split(/\s+/)
+        .filter(w => w.length > 2 && !STOPWORDS.has(w))
+        .map(stemWord);
+
+      const memTokenSet = new Set(memTokens);
+
+      // 1. Direct and Expanded Token Intersections (Vector overlap)
+      let directMatches = 0;
+      let expandedMatches = 0;
+
+      queryTokens.forEach(qt => {
+        if (memTokenSet.has(qt)) directMatches++;
+      });
+
+      expandedTokens.forEach(et => {
+        if (memTokenSet.has(et)) expandedMatches++;
+      });
+
+      // Cosine similarity approximation
+      const unionSize = Math.max(1, new Set([...queryTokens, ...memTokens]).size);
+      const vectorSimilarity = (directMatches * 2 + expandedMatches * 1) / Math.sqrt(unionSize);
+
+      // 2. Category Relevance Bonus
+      let categoryBonus = 0;
+      if (lowerQuery.includes(m.category.toLowerCase())) categoryBonus += 3;
+      if (m.subCategory && lowerQuery.includes(m.subCategory.toLowerCase())) categoryBonus += 4;
+
+      // 3. Temporal Decay & Immutable Core Anchor Protection
+      const isImmutableAnchor = 
+        m.category === "value" || 
+        m.category === "goal" || 
+        m.subCategory === "Origin Story" || 
+        m.subCategory === "Mission" || 
+        m.tags?.includes("core");
+
+      let temporalWeight = 1.0;
+      if (!isImmutableAnchor) {
+        const ageDays = (now - m.createdAt) / (1000 * 60 * 60 * 24);
+        // Exponential time decay for transient entries (half-life ~30 days, min floor 0.25)
+        temporalWeight = Math.max(0.25, Math.exp(-0.023 * ageDays));
+      } else {
+        // Core anchors receive a permanent structural anchor bonus
+        categoryBonus += 2;
+      }
+
+      const rawScore = vectorSimilarity * 10 + categoryBonus;
+      const finalScore = rawScore * temporalWeight;
+
+      return { memory: m, score: finalScore, isImmutableAnchor, temporalWeight };
+    });
+
+    // Sort by final score
     const topMemories = scoredMemories
-      .filter(ms => ms.score > 0 || ms.memory.category === "value" || ms.memory.category === "goal")
+      .filter(ms => ms.score > 0.5 || ms.isImmutableAnchor)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map(ms => ms.memory);
 
-    if (topMemories.length === 0) return this.getFormattedContext(); // Fallback to basic if nothing matches
+    if (topMemories.length === 0) return this.getFormattedContext(); // Fallback if nothing matches
     
     return topMemories.map(m => {
       const dateStr = new Date(m.createdAt).toLocaleDateString();
@@ -587,22 +677,40 @@ export const memoryService = {
   },
 
   /**
-   * Returns matching Memory objects for UI resurfacing.
+   * Returns matching Memory objects for UI resurfacing using Semantic Vector Search.
    */
   getRelevantMemoriesList(query: string, limit: number = 3): Memory[] {
     const memories = this.getMemories().filter(m => !m.isForgotten);
     if (memories.length === 0) return [];
 
     const lowerQuery = query.toLowerCase();
-    const queryWords = lowerQuery.split(/\s+/).filter(w => w.length > 3);
+    const queryTokens = lowerQuery
+      .replace(/[^a-z0-9\s]/g, "")
+      .split(/\s+/)
+      .filter(w => w.length > 2 && !STOPWORDS.has(w))
+      .map(stemWord);
+
+    const now = Date.now();
 
     const scored = memories.map(m => {
-      let score = 0;
       const contentLower = m.content.toLowerCase();
-      queryWords.forEach(word => {
-        if (contentLower.includes(word)) score += 2;
+      const memTokens = contentLower
+        .replace(/[^a-z0-9\s]/g, "")
+        .split(/\s+/)
+        .filter(w => w.length > 2 && !STOPWORDS.has(w))
+        .map(stemWord);
+
+      const memTokenSet = new Set(memTokens);
+      let matches = 0;
+      queryTokens.forEach(qt => {
+        if (memTokenSet.has(qt)) matches++;
       });
-      if (lowerQuery.includes(m.category.toLowerCase())) score += 3;
+
+      const isImmutableAnchor = m.category === "value" || m.category === "goal" || m.tags?.includes("core");
+      const ageDays = (now - m.createdAt) / (1000 * 60 * 60 * 24);
+      const temporalWeight = isImmutableAnchor ? 1.0 : Math.max(0.25, Math.exp(-0.023 * ageDays));
+
+      const score = (matches * 3 + (lowerQuery.includes(m.category.toLowerCase()) ? 2 : 0)) * temporalWeight;
       return { memory: m, score };
     });
 

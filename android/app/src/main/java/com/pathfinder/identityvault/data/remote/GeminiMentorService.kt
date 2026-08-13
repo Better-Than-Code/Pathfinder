@@ -9,7 +9,7 @@ class GeminiMentorService(private val apiKey: String) {
 
     private val model by lazy {
         GenerativeModel(
-            modelName = "gemini-2.5-flash",
+            modelName = "gemini-3.6-flash",
             apiKey = apiKey
         )
     }

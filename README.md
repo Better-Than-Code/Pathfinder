@@ -4,107 +4,58 @@
 
 ---
 
-## 🎨 Visual UI Walkthrough & Screen Gallery
+## 🧠 System Dynamics & Continuous Intuition Loop
 
-Pathfinder features a unified **Natural Modernism** interface built with soft organic canvas tones (`#FDFBF7`), serene typography, and high-contrast serif headings. Below is the visual layout map for each core screen in the application:
+Pathfinder does not treat human issues as isolated variables. It operates on a **System Dynamics** philosophy where physical energy, professional goals, family legacy, and internal values are continuously cross-analyzed. The Socratic Mentor is designed to find the single leverage point today that triggers positive downstream ripple effects across the entire life web.
 
-### 1. Reflect Screen (`home`) — Daily Dashboard & Check-in
 ```
-+-------------------------------------------------------------------------------+
-|  PATHFINDER                                    [CMD+K Search] (A) Profile  |
-+-------------------------------------------------------------------------------+
-|  DAILY BRIEFING                                                               |
-|  "Good morning. Based on your recent focus, here is your strategic signal..." |
-|  [Daily News Briefing & AI Synthesis]                                         |
-+-------------------------------------------------------------------------------+
-|  MOOD TRACKER                                                                 |
-|  ( Drained )  ( Focused )  ( Inspired )  ( Anxious )  ( Pensive )  ( Serene )   |
-+-------------------------------------------------------------------------------+
-|  FOCUS MANAGER                                  BREATHING MEDITATION GUIDANCE |
-|  [✓] Complete strategic reflection          +-----------------------------+   |
-|  [ ] Draft weekly priorities                |      ( Breathe In )         |   |
-|  Streak: 🔥 5 Days                          |     Animated Canvas Loop    |   |
-|                                             +-----------------------------+   |
-+-------------------------------------------------------------------------------+
+                  +-----------------------------------+
+                  |         User Message Input        |
+                  +-----------------+-----------------+
+                                    |
+                                    v
+                  +-----------------------------------+
+                  |      1. Local TF-IDF Vector RAG   | <--- Surfaced Semantic Echoes
+                  +-----------------+-----------------+
+                                    |
+                                    v
+                  +-----------------------------------+
+                  |    2. Temporal Decay Filtering    | <--- Fades transient noise,
+                  +-----------------+-----------------+      protects Core Anchors
+                                    |
+                                    v
+                  +-----------------------------------+
+                  |    3. Prompt Synthesis Engine     | <--- Ingests demographics, goals,
+                  +-----------------+-----------------+      values, and family matrix
+                                    |
+                                    v
+                  +-----------------------------------+
+                  |   4. Socratic Generation (LLM)   |
+                  +-----------------+-----------------+
+                                    |
+                  +─────────────────┴─────────────────+
+                  |  Emergent Extraction (Auto-Save)  | ---> Composes New Semantic Nodes
+                  +-----------------------------------+
 ```
 
----
+### The 4-Stage Intuition Pipeline
 
-### 2. Mentor Chat Screen (`chat`) — Socratic AI Coaching Engine
-```
-+-------------------------------------------------------------------------------+
-|  NAV: [ Dialogue ]  [ Wisdom Path ]  [ Foundation Context ]  [ Session History] |
-+-------------------------------------------------------------------------------+
-|  AI MENTOR DIALOGUE                                | INJECTED CONTEXT         |
-|  User: "How do I balance immediate output with     | • Primary Role: Parent   |
-|  long-term strategic vision?"                     | • Core Value: Clarity    |
-|                                                    | • Recent Memory:         |
-|  Mentor (Gemini 2.5 Flash):                        |   "Launched Q3 roadmap"  |
-|  "To harmonize output with vision, let's examine   | • Related Person: Partner|
-|  your Core Anchor: 'Deep Work Before Noon'..."    +--------------------------+
-|  [Tag: Wisdom] [Grounding Web Search: OFF]         | ATTACHMENTS & MEDIA      |
-|  [Input: Ask Mentor...] [📎 Attach File/URL] [Send]| [📄 Doc.pdf] [🌐 Link]   |
-+-------------------------------------------------------------------------------+
-```
+1. **Conceptual Vector Retrieval (Local RAG):** When a user inputs a message, Pathfinder runs a local **Cosine Similarity TF-IDF Retrieval Engine** across their entire history of memories, goals, and values. It automatically surfaces background contexts matching the *underlying concepts* (e.g. matching "exhaustion" with "overwork" or "burnout") rather than relying on strict keyword overlap.
+2. **Temporal Decay vs. Foundational Anchors:** To balance active focus states with core values, Pathfinder applies an **Exponential Time-Decay Curve** ($e^{-0.023 \times \text{ageDays}}$) to transient thoughts and daily logs. Meanwhile, foundational parameters (Core Values, spouse/children names, profession) are locked at **100% permanent weight**, ensuring the Mentor never suffers from core identity amnesia.
+3. **Cross-Functional Co-Occurrence (Cognitive Graph):** During dialogue, the system dynamically discovers entities across distinct domains. If a user discusses work stress affecting family relationships, the extractor links the **Professional Role**, **Somatic Energy State**, and **Social Circle member** together in a unified semantic matrix, supporting multi-dimensional traversals.
+4. **Resonance and Behavioral Tuning:** The Mentor adjusts its tone, vocabulary, and metaphorical framework to align with the user's **Lifework** and **Circadian Baselines**. It also tracks conversational friction: if direct coaching creates pushback, the engine calibrates dynamically to a highly reflective, Socratic-only feedback loop.
 
 ---
 
-### 3. Memory Vault Screen (`vault`) — Local Knowledge Graph & Memory Cards
-```
-+-------------------------------------------------------------------------------+
-|  SEARCH: [ Search memories...        ]  FILTERS: [All] [Wisdom] [Goals] [Habits] |
-+-------------------------------------------------------------------------------+
-|  STAGGERED MASONRY MEMORY GRID                                                |
-|  +---------------------------+  +---------------------------+                 |
-|  | 💡 WISDOM                 |  | 🎯 LONG-TERM GOAL         |                 |
-|  | "Clarity comes from       |  | "Publish complete         |                 |
-|  | action, not thought."     |  | architectural spec."      |                 |
-|  | Tags: #clarity #strategy  |  | Tags: #growth #android    |                 |
-|  | Connected: 👤 Alex        |  | Image: [AI Generated]     |                 |
-|  +---------------------------+  +---------------------------+                 |
-+-------------------------------------------------------------------------------+
-```
+## 🏛️ Identity Vault Architecture
 
----
+The **Identity Vault** serves as the sovereign digital blueprint of the user's life. Formatted as local-first structured data, it is divided into five cohesive modules:
 
-### 4. Foundation Screen (`profile`) — Identity Vault & Living Chronicle
-```
-+-------------------------------------------------------------------------------+
-|  TABS: [ Core Identity ]  [ Life Roles ]  [ Social Matrix ]  [ Living Chronicle ]|
-+-------------------------------------------------------------------------------+
-|  LIVING CHRONICLE TIMELINE                                                    |
-|  2026 ----------------------------------------------------------------------- |
-|    ● [FOUNDATION] "Established Pathfinder Architecture"                        |
-|    |                                                                          |
-|    ● [MEMORY ECHO] "Completed 1:1 Android Porting Specification"              |
-|    |                                                                          |
-|  2025 ----------------------------------------------------------------------- |
-|    ● [MILESTONE] "Pivoted focus toward local-first privacy tools"             |
-+-------------------------------------------------------------------------------+
-|  DATA PORTABILITY:  [ 📤 Export JSON ]  [ 📥 Import JSON ]  [ ⚠️ Reset ]     |
-+-------------------------------------------------------------------------------+
-```
-
----
-
-### 5. Growth & Decision Lab Screen (`growth` / `decision`) — Socratic Decision Engine
-```
-+-------------------------------------------------------------------------------+
-|  NARRATIVE JOURNAL SUMMARY                                                    |
-|  "Over the past 14 days, your emotional trajectory has leaned 68% towards     |
-|  Focused & Serene states, with heightened clarity during morning sessions."    |
-+-------------------------------------------------------------------------------+
-|  MOOD INK CHART                                 STRATEGIC MILESTONES          |
-|  ~~~ Organic Canvas Pulse Line ~~~              [✓] Modularize Mentor Engine  |
-|  [Mon]   [Wed]   [Fri]   [Sun]                  [✓] Android Porting Spec      |
-+-------------------------------------------------------------------------------+
-|  DECISION LAB (5-PART SOCRATIC ANALYSIS)                                      |
-|  Dilemma: "Shall we port Pathfinder natively to Android Jetpack Compose?"     |
-|  1. 10/10/10 Rule: Short-term effort vs Long-term mobile reach.              |
-|  2. Pre-Mortem Analysis: Surface hidden technical roadblocks early.           |
-|  [ ⚡ Run AI Decision Analysis ]                                               |
-+-------------------------------------------------------------------------------+
-```
+*   **Core Identity (Baselines & Rhythms):** Captures physical demographics (Name, Age, Location, Profession) and **Biological Anchors** (Dietary standards, Sleep cycles, and Circadian energy states) to provide a biological baseline for mental performance.
+*   **Moral Compass (Deep Declarations):** Centered as the visual gravity of the Vault, this high-contrast container acts as the user's philosophical engine, storing deep truths and absolute moral boundaries that govern all Socratic coaching alignment.
+*   **Life Roles (Priority Allocation):** Maps active roles (e.g., Parent, Founder, Athlete) with strategic weights, allowing the Mentor to flag focus gaps and attention imbalances.
+*   **Social Circle (Relationship Matrix):** Registers key relationships (Partner, Children, Core Connections) to provide rich biographical context for relationship coaching.
+*   **Living Chronicle (Unified Timeline):** Integrates foundational historical roots and epochs with actual Vault memories, forming a continuous, scrolling timeline of developmental history.
 
 ---
 

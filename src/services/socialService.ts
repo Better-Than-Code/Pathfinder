@@ -30,13 +30,20 @@ export const socialService = {
   },
 
   _updateMemory(person: Person) {
+    let content = "";
+    const tags = [person.tag, person.name.toLowerCase(), "social_matrix"];
+    
     if (person.tag === "family") {
-      let content = `Family member: ${person.name}, Role: ${person.familyRole || "Unknown"}, Role in life: ${person.roleInLife || "None"}`;
-      if (person.lastMentionContext) {
-        content += `, Recent insight: "${person.lastMentionContext}"`;
-      }
-      memoryService.saveMemory(content, "personal", ["family", person.name.toLowerCase()]);
+      content = `Family member: ${person.name}, Role: ${person.familyRole || "Unknown"}, Role in life: ${person.roleInLife || "None"}`;
+    } else {
+      content = `Social connection: ${person.name}, Role: ${person.tag.charAt(0).toUpperCase() + person.tag.slice(1)}, Role in life: ${person.roleInLife || "None"}`;
     }
+    
+    if (person.lastMentionContext) {
+      content += `, Recent insight: "${person.lastMentionContext}"`;
+    }
+    
+    memoryService.saveMemory(content, "personal", tags);
   },
 
   addPerson(person: Omit<Person, "id" | "mentionCount">): Person {

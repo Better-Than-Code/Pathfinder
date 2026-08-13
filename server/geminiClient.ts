@@ -60,15 +60,12 @@ export async function generateContentWithFallback(params: any): Promise<any> {
     throw new Error("Gemini API key not configured on server");
   }
 
-  const primaryModel = params.model || "gemini-2.5-flash";
+  const primaryModel = params.model || "gemini-3.6-flash";
   
   const flashModels = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
-    "gemini-1.5-flash",
-    "gemini-1.5-flash-8b",
-    "gemini-2.5-pro"
+    "gemini-3.6-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-latest"
   ];
   
   const modelsToTry = [

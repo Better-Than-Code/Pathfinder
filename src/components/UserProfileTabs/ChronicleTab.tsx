@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Clock, Pencil, Plus, Trash2, X, Save, Book, Sparkles, Brain, Code, Terminal, Feather, User, ArrowRight, Compass } from "lucide-react";
 import { memoryService, Memory } from "../../services/memoryService";
 import { socialService } from "../../services/socialService";
+import SharedMemoryRenderer from "../MemoryVault/SharedMemoryRenderer";
 
 interface Milestone {
   id: string;
@@ -337,7 +338,7 @@ export default function ChronicleTab({
                                 </div>
                             </div>
                         )
-                     } else {
+                      } else {
                         // memory
                         const mem = item.data;
                         const dateStr = new Date(mem.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
@@ -349,30 +350,11 @@ export default function ChronicleTab({
                                 
                                 <div className="flex items-start gap-4">
                                      <div className="bg-white p-4 rounded-2xl shadow-sm border border-natural-border/20 flex-1 hover:shadow-md transition-shadow relative">
-                                        <div className="flex items-center gap-2 mb-2">
+                                        <div className="flex items-center gap-2 mb-3">
                                             {getMemoryIcon(mem.category)}
                                             <span className="text-[9px] uppercase tracking-widest font-black text-natural-muted/60">{mem.category} • {dateStr}</span>
                                         </div>
-                                        <p className="text-xs text-natural-heading/80 leading-relaxed italic mb-2">
-                                            "{mem.content}"
-                                        </p>
-                                        {related.length > 0 && (
-                                          <div className="mt-3 pt-2.5 border-t border-natural-border/10 flex flex-wrap items-center gap-1.5">
-                                            <span className="text-[7.5px] uppercase tracking-widest font-black text-natural-muted/60 flex items-center gap-1 mr-1">
-                                              <Brain size={8} className="text-natural-sage" /> Links:
-                                            </span>
-                                            {related.map((link, lIdx) => (
-                                              <button
-                                                key={`chronicle-link-${link.id}-${lIdx}`}
-                                                onClick={() => handleInspect(link.id, link.type, link.label)}
-                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-natural-sub/40 hover:bg-natural-sage/15 text-natural-text hover:text-natural-sage text-[8.5px] font-medium transition-all"
-                                              >
-                                                {link.type === "person" ? <User size={8} className="text-natural-clay" /> : <Brain size={8} className="text-natural-sage" />}
-                                                <span>{link.label}</span>
-                                              </button>
-                                            ))}
-                                          </div>
-                                        )}
+                                        <SharedMemoryRenderer memo={mem} compact={true} />
                                      </div>
                                 </div>
                             </div>
@@ -439,46 +421,18 @@ export default function ChronicleTab({
               ) : (
                 inspectEntity.data ? (
                   <div className="space-y-3 text-xs text-natural-text">
-                    <div className="bg-natural-sub/20 p-4 rounded-2xl space-y-2">
-                      <div className="flex justify-between items-center">
+                    <div className="bg-natural-sub/20 p-4 rounded-3xl space-y-3">
+                      <div className="flex justify-between items-center border-b border-natural-border/15 pb-2">
                         <span className="text-[9px] uppercase tracking-widest font-bold text-natural-sage bg-natural-sage/10 px-2 py-0.5 rounded">
                           {inspectEntity.data.category}
                           {inspectEntity.data.subCategory && ` / ${inspectEntity.data.subCategory}`}
                         </span>
-                        <span className="text-[9px] text-natural-muted">
+                        <span className="text-[9px] text-natural-muted font-mono font-bold">
                           {new Date(inspectEntity.data.createdAt).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="text-sm leading-relaxed text-natural-heading italic font-serif">
-                        "{inspectEntity.data.content}"
-                      </p>
+                      <SharedMemoryRenderer memo={inspectEntity.data} />
                     </div>
-
-                    {/* Adjacent links for radial traversal */}
-                    {(() => {
-                      const adj = memoryService.getRelatedEntities(inspectEntity.data);
-                      if (adj.length === 0) return null;
-                      return (
-                        <div className="space-y-2 pt-2">
-                          <span className="text-[9px] uppercase tracking-widest font-black text-natural-muted block">
-                            Adjacent Graph Nodes ({adj.length})
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {adj.map((node, nIdx) => (
-                              <button
-                                key={`rad-adj-${node.id}-${nIdx}`}
-                                onClick={() => handleInspect(node.id, node.type, node.label)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-natural-sub/50 hover:bg-natural-sage/15 text-natural-heading hover:text-natural-sage text-xs transition-all border border-transparent hover:border-natural-sage/20"
-                              >
-                                {node.type === "person" ? <User size={10} className="text-natural-clay" /> : <Brain size={10} className="text-natural-sage" />}
-                                <span>{node.label}</span>
-                                <ArrowRight size={10} className="opacity-40" />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })()}
                   </div>
                 ) : (
                   <p className="text-xs text-natural-muted italic">Memory node retrieved from Cognitive Vault.</p>

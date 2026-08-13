@@ -1,28 +1,103 @@
 import React, { useState, useMemo, useRef, useContext } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Book, Tag as TagIcon, Bookmark, AlertCircle, Plus, Loader2, Upload, FileText, Shield, Brain, History, Sparkles, MessageSquare, Quote, Link as LinkIcon, Heart } from "lucide-react";
+import { Book, Tag as TagIcon, Bookmark, AlertCircle, Plus, Loader2, Upload, FileText, Shield, Brain, History, Sparkles, MessageSquare, Quote, Link as LinkIcon, Heart, Trash2 } from "lucide-react";
 import { Tooltip } from "../Tooltip";
 import { memoryService, Memory } from "../../services/memoryService";
 import { mentorService } from "../../services/mentorService";
 import { useMemorySearch } from "../../hooks/useMemorySearch";
 import { AckContext } from "../../App";
+import { parseBulletList } from "../../utils/memoryParsing";
+
+import { KNOWLEDGE_CATEGORIES } from "../../constants";
 
 interface MemoryEditorModalProps {
   setMemories: React.Dispatch<React.SetStateAction<Memory[]>>;
 }
 
-const categories = [
-  { id: "personal", label: "Identity", icon: <Shield size={14}/>, color: "clay" },
-  { id: "value", label: "Values", icon: <Brain size={14}/>, color: "sage" }, // assuming Brain since BrainCircle was local
-  { id: "lesson", label: "Lessons", icon: <History size={14}/>, color: "clay" },
-  { id: "goal", label: "Aspirations", icon: <Sparkles size={14}/>, color: "heading" },
-  { id: "constraint", label: "Constraints", icon: <FileText size={14}/>, color: "muted" },
-  { id: "session", label: "Sessions", icon: <MessageSquare size={14}/>, color: "clay" },
-  { id: "book", label: "Books", icon: <Book size={14}/>, color: "sage" },
-  { id: "wisdom", label: "Wisdom", icon: <Quote size={14}/>, color: "clay" },
-  { id: "site", label: "Sites", icon: <LinkIcon size={14}/>, color: "muted" },
-  { id: "mood", label: "Moods", icon: <Heart size={14}/>, color: "sage" },
-];
+const categories = KNOWLEDGE_CATEGORIES;
+
+const getPlaceholdersByCategory = (cat: string) => {
+  switch (cat) {
+    case "personal":
+      return {
+        paragraphPlaceholder: "What personal history, childhood roots, or profile details should the mentor remember? (e.g., 'Born in Portland, fascinated by engineering since building a crystal radio at age 10.')",
+        titlePlaceholder: "Concept / Keyword (e.g., Portland Roots)",
+        detailPlaceholder: "Detailed background, childhood memories, family lineage, or core biographical facts..."
+      };
+    case "value":
+      return {
+        paragraphPlaceholder: "What core values or guiding principles shape your decisions? (e.g., 'I value intellectual autonomy over high salary' or 'Radical truth over comfortable lies.')",
+        titlePlaceholder: "Guiding Principle Name (e.g., Intellectual Autonomy)",
+        detailPlaceholder: "Detailed philosophical explanation of how this value guides your daily decisions..."
+      };
+    case "goal":
+      return {
+        paragraphPlaceholder: "What are your high-level strategic aspirations or goals? (e.g., 'Publish a collection of essays by Winter 2026' or 'Run a sub-4 hour marathon.')",
+        titlePlaceholder: "Aspiration / Milestone (e.g., Essay Publication)",
+        detailPlaceholder: "Detailed milestone description, steps to achievement, or definition of success..."
+      };
+    case "wisdom":
+      return {
+        paragraphPlaceholder: "Enter a philosophical quote or extracted piece of universal wisdom. (e.g., 'The obstacle in the path becomes the path.' - Marcus Aurelius)",
+        titlePlaceholder: "Author / Quote Source (e.g., Marcus Aurelius)",
+        detailPlaceholder: "The exact quote or wisdom principle, with brief context or application rules..."
+      };
+    case "lesson":
+      return {
+        paragraphPlaceholder: "What hard-won lesson or insight did you gain from experience? (e.g., 'Relying solely on passion leads to burnout; sustainable systems are better.')",
+        titlePlaceholder: "Key Lesson Learned (e.g., Systems Over Passion)",
+        detailPlaceholder: "Detailed takeaway, what went wrong, and concrete rules to prevent repeating the mistake..."
+      };
+    case "book":
+      return {
+        paragraphPlaceholder: "Add a book insight, core summary, or key thesis. (e.g., 'Man's Search for Meaning: He who has a why to live can bear almost any how.')",
+        titlePlaceholder: "Book Core Concept (e.g., Logotherapy Thesis)",
+        detailPlaceholder: "Detailed summary of a key chapter, psychological premise, or specific author lesson..."
+      };
+    case "site":
+      return {
+        paragraphPlaceholder: "Provide a digital reference, useful bookmark, or web knowledge link. (e.g., 'Standard Stanford Encyclopedia entry on Stoicism')",
+        titlePlaceholder: "Digital Resource Title (e.g., SEP Stoicism Entry)",
+        detailPlaceholder: "Key highlights of this online resource, URL note, or why this link is highly trusted..."
+      };
+    case "journal":
+      return {
+        paragraphPlaceholder: "Write a journal reflection, emotional entry, or raw daily thought. (e.g., 'Felt peaceful after the morning breathing flow. Noticed a sense of calm resilience.')",
+        titlePlaceholder: "Daily Reflection Theme (e.g., Resilience Check)",
+        detailPlaceholder: "Full text of your daily journal reflection, mood context, or sensory notes..."
+      };
+    case "session":
+      return {
+        paragraphPlaceholder: "Enter dialogue insights or notes from a mentoring/Pathfinder session. (e.g., 'Identified a cognitive loop where planning serves as a form of procrastination.')",
+        titlePlaceholder: "Session Key Insight (e.g., Planning Loop)",
+        detailPlaceholder: "Detailed transcription snippet, Socratic breakdown, or breakthrough discovery from the conversation..."
+      };
+    case "constraint":
+      return {
+        paragraphPlaceholder: "What are your fixed real-world boundaries, limitations, or constraints? (e.g., 'Deep-focus window is strictly capped at 3 hours per day' or 'No meetings before 11 AM.')",
+        titlePlaceholder: "Boundary / Constraint (e.g., Morning Focus Window)",
+        detailPlaceholder: "Detailed rule, energy threshold, physiological limitation, or physical time constraint..."
+      };
+    case "daily_insight":
+      return {
+        paragraphPlaceholder: "Enter an emergent daily discovery or focus room insight. (e.g., 'Caffeine past 2 PM correlates directly with rapid evening breathing cycles.')",
+        titlePlaceholder: "Emergent Correlation (e.g., Caffeine Past 2 PM)",
+        detailPlaceholder: "Observation description, supporting metrics, or action items based on this new insight..."
+      };
+    case "mood":
+      return {
+        paragraphPlaceholder: "Reflect on a mood pattern or emotional baseline. (e.g., 'Evening exhaustion regularly peaks on Wednesdays due to back-to-back reviews.')",
+        titlePlaceholder: "Mood Pattern / Trigger (e.g., Mid-week Drainage)",
+        detailPlaceholder: "Detailed notes on environmental triggers, physical feelings, and recommended recovery strategies..."
+      };
+    default:
+      return {
+        paragraphPlaceholder: "What should the mentor remember? (e.g., 'I value autonomy over high salary')",
+        titlePlaceholder: "Concept / Keyword (e.g., Autonomy)",
+        detailPlaceholder: "Detailed principle, goal nuance, or lesson takeaway..."
+      };
+  }
+};
 
 export default function MemoryEditorModal({ setMemories }: MemoryEditorModalProps) {
   const [newContent, setNewContent] = useState("");
@@ -37,10 +112,49 @@ export default function MemoryEditorModal({ setMemories }: MemoryEditorModalProp
   const [pendingSummary, setPendingSummary] = useState<{ source: string, content: string } | null>(null);
   const [pendingResume, setPendingResume] = useState<{ source: string, content: string } | null>(null);
   
+  const [isStructuredMode, setIsStructuredMode] = useState(false);
+  const [structuredItems, setStructuredItems] = useState<{ id: string; title: string; detail: string; tags: string }[]>([
+    { id: Math.random().toString(36).substring(2, 11), title: "", detail: "", tags: "" }
+  ]);
+
   const triggerAck = useContext(AckContext);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { bookSuggestions, setBookSuggestions, isBookSearching, bookSearchError, rankedSuggestions } = useMemorySearch(newContent, category);
+
+  const handleAutoStructure = () => {
+    if (!newContent.trim()) return;
+    const parsed = parseBulletList(newContent);
+    if (parsed.length > 0) {
+      const editorItems = parsed.map(b => ({
+        id: Math.random().toString(36).substring(2, 11),
+        title: b.title,
+        detail: b.detail,
+        tags: b.tags.join(", ")
+      }));
+      setStructuredItems(editorItems);
+      setIsStructuredMode(true);
+    } else {
+      const lines = newContent.split("\n").map(l => l.trim()).filter(Boolean);
+      const editorItems = lines.map(line => {
+        let title = "";
+        let detail = line;
+        const colonIdx = line.indexOf(":");
+        if (colonIdx !== -1 && colonIdx < 40) {
+          title = line.substring(0, colonIdx).trim();
+          detail = line.substring(colonIdx + 1).trim();
+        }
+        return {
+          id: Math.random().toString(36).substring(2, 11),
+          title,
+          detail,
+          tags: ""
+        };
+      });
+      setStructuredItems(editorItems);
+      setIsStructuredMode(true);
+    }
+  };
 
   const isDuplicate = useMemo(() => {
     if (category === "book") {
@@ -70,24 +184,33 @@ export default function MemoryEditorModal({ setMemories }: MemoryEditorModalProp
         insight: bookData.insight.trim() || newContent.trim(),
         link: bookData.link.trim()
       });
+      memoryService.saveMemory(contentToSave, category, tags, subCategory);
+      setMemories(memoryService.getMemories());
+    } else if (isStructuredMode) {
+      const validItems = structuredItems.filter(item => item.detail.trim() !== "");
+      if (validItems.length === 0) return;
+      
+      for (const item of validItems) {
+        const itemTags = item.tags.split(",").map(t => t.trim()).filter(Boolean);
+        const combinedTags = Array.from(new Set([...tags, ...itemTags]));
+        const titlePart = item.title.trim() ? `${item.title.trim()}: ` : "";
+        const itemContent = `${titlePart}${item.detail.trim()}`;
+        
+        memoryService.saveMemory(itemContent, category, combinedTags, subCategory);
+      }
+      setMemories(memoryService.getMemories());
     } else {
       if (!newContent.trim()) return;
+      memoryService.saveMemory(contentToSave, category, tags, subCategory);
+      setMemories(memoryService.getMemories());
     }
-
-    const memo = memoryService.saveMemory(contentToSave, category, tags, subCategory);
-    
-    setMemories(prev => {
-      const exists = prev.find(m => m.id === memo.id);
-      if (exists) {
-        return prev.map(m => m.id === memo.id ? memo : m);
-      }
-      return [memo, ...prev];
-    });
     
     setNewContent("");
     setTagsInput("");
     setSubCategory("");
     setBookData({ title: "", author: "", insight: "", link: "" });
+    setIsStructuredMode(false);
+    setStructuredItems([{ id: Math.random().toString(36).substring(2, 11), title: "", detail: "", tags: "" }]);
     setIsAdding(false);
     triggerAck('vault', 'celebratory');
   };
@@ -319,14 +442,134 @@ export default function MemoryEditorModal({ setMemories }: MemoryEditorModalProp
             </div>
           ) : (
             <div className="space-y-3">
-              <textarea
-                ref={textareaRef}
-                value={newContent}
-                onChange={(e) => setNewContent(e.target.value)}
-                placeholder="What should the mentor remember? (e.g., 'I value autonomy over high salary')"
-                className="w-full text-sm p-5 bg-natural-sub/30 border border-natural-border rounded-2xl focus:outline-none focus:border-natural-sage transition-all h-32 text-natural-text"
-              />
-              
+              {isStructuredMode ? (
+                <div className="space-y-4">
+                  <div className="flex justify-between items-center text-[10px] text-natural-muted font-bold uppercase tracking-wider px-1">
+                    <span>Structured Entry Rows ({structuredItems.length})</span>
+                    <button 
+                      onClick={() => {
+                        const serialized = structuredItems
+                          .filter(item => item.detail.trim() !== "")
+                          .map(item => {
+                            const titlePart = item.title.trim() ? `${item.title.trim()}: ` : "";
+                            const tagsPart = item.tags.trim() ? ` [tags: ${item.tags.trim()}]` : "";
+                            return `• ${titlePart}${item.detail.trim()}${tagsPart}`;
+                          })
+                          .join("\n");
+                        if (serialized) setNewContent(serialized);
+                        setIsStructuredMode(false);
+                      }}
+                      className="text-natural-sage hover:underline"
+                    >
+                      Switch to Paragraph Input
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                    {structuredItems.map((item, idx) => {
+                      const placeholders = getPlaceholdersByCategory(category);
+                      return (
+                        <div key={item.id} className="relative p-3.5 bg-natural-sub/20 border border-natural-border/35 rounded-xl space-y-2.5">
+                          <div className="grid grid-cols-12 gap-2 items-center">
+                            <div className="col-span-11 relative">
+                              <input
+                                type="text"
+                                placeholder={placeholders.titlePlaceholder}
+                                value={item.title}
+                                onChange={(e) => {
+                                  const updated = [...structuredItems];
+                                  updated[idx].title = e.target.value;
+                                  setStructuredItems(updated);
+                                }}
+                                className="w-full text-xs font-black p-2.5 bg-white border border-natural-border/50 rounded-lg focus:outline-none focus:border-natural-sage text-natural-heading"
+                              />
+                            </div>
+                            <div className="col-span-1 flex justify-center">
+                              {structuredItems.length > 1 && (
+                                <button
+                                  onClick={() => {
+                                    setStructuredItems(structuredItems.filter(x => x.id !== item.id));
+                                  }}
+                                  className="p-1 text-natural-clay/50 hover:text-natural-clay hover:bg-natural-clay/5 rounded-md transition-colors"
+                                  title="Delete Row"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <textarea
+                            placeholder={placeholders.detailPlaceholder}
+                            value={item.detail}
+                            onChange={(e) => {
+                              const updated = [...structuredItems];
+                              updated[idx].detail = e.target.value;
+                              setStructuredItems(updated);
+                            }}
+                            className="w-full text-xs p-2.5 bg-white border border-natural-border/50 rounded-lg focus:outline-none focus:border-natural-sage text-natural-text h-16 resize-none"
+                          />
+
+                          <div className="relative">
+                            <TagIcon size={10} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-natural-muted" />
+                            <input
+                              type="text"
+                              placeholder="Item tags (comma separated, optional)"
+                              value={item.tags}
+                              onChange={(e) => {
+                                const updated = [...structuredItems];
+                                updated[idx].tags = e.target.value;
+                                setStructuredItems(updated);
+                              }}
+                              className="w-full text-[9px] pl-7 pr-2 py-1 bg-white border border-natural-border/50 rounded-md focus:outline-none focus:border-natural-sage text-natural-text"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setStructuredItems([...structuredItems, { id: Math.random().toString(36).substring(2, 11), title: "", detail: "", tags: "" }]);
+                    }}
+                    className="w-full py-2.5 border border-dashed border-natural-border hover:border-natural-sage/50 text-natural-muted hover:text-natural-sage bg-natural-sub/10 hover:bg-natural-sage/5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5"
+                  >
+                    <Plus size={12} /> Add Another Entry
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <textarea
+                    ref={textareaRef}
+                    value={newContent}
+                    onChange={(e) => setNewContent(e.target.value)}
+                    placeholder={getPlaceholdersByCategory(category).paragraphPlaceholder}
+                    className="w-full text-sm p-5 bg-natural-sub/30 border border-natural-border rounded-2xl focus:outline-none focus:border-natural-sage transition-all h-32 text-natural-text"
+                  />
+                  
+                  <div className="flex flex-wrap gap-2 justify-between items-center px-1 text-[10px] font-bold text-natural-muted uppercase tracking-wider">
+                    <button
+                      onClick={() => {
+                        setIsStructuredMode(true);
+                        setStructuredItems([{ id: Math.random().toString(36).substring(2, 11), title: "", detail: "", tags: "" }]);
+                      }}
+                      className="text-natural-sage hover:underline"
+                    >
+                      Create as Multi-Item List
+                    </button>
+                    {newContent.trim() && (
+                      <button
+                        onClick={handleAutoStructure}
+                        className="text-natural-clay hover:underline flex items-center gap-1 animate-pulse"
+                      >
+                        <Sparkles size={10} /> Auto-Structure This Text
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+                
               {category !== "mood" && (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="relative">

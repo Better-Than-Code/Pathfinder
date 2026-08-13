@@ -86,11 +86,25 @@ export default function AutoExtractModal({
                   const isNew = isObj ? (goal as any).isNew : true;
                   return (
                     <li key={`goal-${idx}-${text.slice(0, 15)}`} className={`leading-relaxed flex items-start justify-between gap-3 border-b border-natural-border/5 pb-1.5 ${!isNew ? 'opacity-70' : ''}`}>
-                      <span className="flex items-start gap-2 pt-0.5">
+                      <span className="flex items-start gap-2 pt-0.5 flex-1">
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isNew ? 'bg-emerald-500' : 'bg-natural-muted/40'}`} />
                         <span>{text}</span>
                       </span>
-                      {renderBadge(isNew)}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {renderBadge(isNew)}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = { ...autoExtracted };
+                            updated.goals = updated.goals?.filter((_, i) => i !== idx);
+                            setAutoExtracted(updated);
+                          }}
+                          className="p-1 text-natural-muted/60 hover:text-red-500 transition-colors rounded hover:bg-red-50"
+                          title="Discard this goal insight"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
                     </li>
                   );
                 })}

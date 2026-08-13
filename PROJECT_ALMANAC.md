@@ -66,6 +66,10 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
   5. **Multi-Model Fallback Chain (`geminiClient.ts`):** Expanded model fallback array to include `gemini-2.5-flash-lite` and `gemini-2.0-flash-lite` so rate-limited requests failover into unexhausted Lite quota buckets automatically.
 - **Rationale:** Eliminates thousands of redundant API token requests daily, provides 0ms instant response latency for utility tasks, and reserves LLM inference strictly for deep philosophical mentor dialogue.
 
+### ADR 009: Unified Semantic Memory Formatting Engine (Knowledge & Flashbacks)
+- **Decision:** Extract and unify memory display formatting out of individual components into a shared semantic renderer (`SharedMemoryRenderer.tsx`) for both the Memory Vault cards and the Home screen Flashback widgets (`VaultEcho.tsx`).
+- **Rationale:** Eliminates hardcoded rendering duplication, handles all standard types (demographics, goals, values, habits, books, and dialogues) elegantly with a cohesive, beautiful journal aesthetic, and adapts gracefully between expanded and compact layouts.
+
 ---
 
 ## 3. Sprint History & Milestones
@@ -84,14 +88,18 @@ Pathfinder is a local-first, reflective-responsive emotional intelligence and st
 | **Phase 24** | Android Porting Specification, Room DB Schemas & Master GitHub Migration Prompt | ✅ Complete |
 | **Phase 25** | Native Android Kotlin/Jetpack Compose Source Codebase (`/android`) | ✅ Complete |
 | **Phase 26** | **Token Savings Sprint:** Implemented Zero-Token Algorithmic Refinement, Date-Seeded Reflections & Extractive Summarization | ✅ Complete |
+| **Phase 27** | **Semantic Memory Formatting Engine:** Unified, beautiful editorial formatting for the Knowledge Vault and Home Flashbacks | ✅ Complete |
+| **Phase 28** | **Modular Brain Architecture:** Pluggable, decoupled cognitive lobes (`/src/brain/`) for enhanced reasoning and scalability | 🚀 In Progress |
+| **Phase 29** | **The Sovereign Mentor Core:** Active Gap Analysis, Socratic Decision Frameworks (Inversion, Second-Order), and Persona Calibrations | ✅ Complete |
 
 ---
 
 ## 4. V2 Backlog & Future Vision
 
-1. **Philosophical Mentor Persona & Voice Alignment:** System-wide prompt tuning in `server.ts` and `cognitiveModules.ts` to embody a wise, authoritative yet warm, trusted partner persona drawing from classic psychologists and foundational thinkers.
-2. **Encrypted Cloud Sync:** Optional end-to-end encrypted backup to private cloud buckets.
-3. **Real-time Voice Mode:** Low-latency conversational audio interface using Web Audio API.
+1. **Modular Brain Integration (Phase 28):** Complete encapsulation of cognitive lobes (Perception, Memory & Retrieval, Synthesis, Metacognition) to establish clean separation of concerns.
+2. **Encrypted Local Backups (Sovereign Portability):** Optional, localized pass-phrase AES encryption handler on the JSON export/import system so users can safely store their Identity backups on public or shared cloud storage without compromising their raw personal diaries.
+3. **Encrypted Cloud Sync:** Optional end-to-end encrypted backup to private cloud buckets.
+4. **Real-time Voice Mode:** Low-latency conversational audio interface using Web Audio API.
 
 ---
 

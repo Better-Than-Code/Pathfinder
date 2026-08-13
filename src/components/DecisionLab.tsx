@@ -19,6 +19,16 @@ export default function DecisionLab() {
   const [archived, setArchived] = useState(false);
   const [showConfirmVault, setShowConfirmVault] = useState(false);
 
+  const [selectedLens, setSelectedLens] = useState("general");
+
+  const lenses = [
+    { id: "general", label: "General", desc: "Balanced cognitive pillars" },
+    { id: "first_principles", label: "First Principles", desc: "Strip to bedrock truths" },
+    { id: "second_order", label: "Second-Order", desc: "Consequences of consequences" },
+    { id: "inversion", label: "Inversion", desc: "Work backward from failure" },
+    { id: "dichotomy", label: "Stoic Dichotomy", desc: "Focus on what you control" }
+  ];
+
   const addOption = () => setOptions([...options, { id: Math.random().toString(36).substr(2, 9), value: "" }]);
   const removeOption = (id: string) => {
     if (options.length > 2) {
@@ -37,7 +47,7 @@ export default function DecisionLab() {
     setIsLoading(true);
     setArchived(false);
     try {
-      const res = await mentorService.startDecisionAnalysis(decision, filledOptions);
+      const res = await mentorService.startDecisionAnalysis(decision, filledOptions, selectedLens);
       setAnalysis(res || "Analysis failed.");
     } catch (error: any) {
       console.error(error);
@@ -81,6 +91,33 @@ export default function DecisionLab() {
           </div>
 
           <DecisionOptionsList options={options} updateOption={updateOption} removeOption={removeOption} addOption={addOption} />
+
+          <div className="space-y-3 pt-4 border-t border-natural-border/30">
+            <label className="text-[10px] uppercase tracking-[0.2em] text-natural-muted font-bold flex items-center gap-2">
+              <Sparkles size={12} className="text-natural-sage" /> Socratic Learning Lens
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {lenses.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => setSelectedLens(l.id)}
+                  className={`p-4 rounded-2xl text-left transition-all duration-300 ${
+                    selectedLens === l.id
+                      ? "bg-natural-sage/10 ring-1 ring-natural-sage/20 shadow-xs"
+                      : "bg-natural-sub/20 hover:bg-natural-sub/35"
+                  }`}
+                >
+                  <p className={`text-xs font-bold ${selectedLens === l.id ? "text-natural-heading" : "text-natural-muted"}`}>
+                    {l.label}
+                  </p>
+                  <p className="text-[9px] text-natural-muted mt-0.5 leading-relaxed">
+                    {l.desc}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <button
             onClick={runAnalysis}

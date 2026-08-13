@@ -33,7 +33,16 @@ export function useProfileData() {
   
   const loadProfileData = () => {
     const memories = memoryService.getMemories();
-    const personal = memories.find(m => m.category === "personal" && (m.subCategory === "Profile" || (m.content.includes("Age:") && !m.tags?.includes("habit"))))?.content || "";
+    const personal = memories.find(m => 
+      m.category === "personal" && 
+      (m.subCategory === "Profile" || 
+        (m.content.includes("Name:") && 
+         m.content.includes("Age:") && 
+         m.content.includes("Profession:") && 
+         !m.tags?.includes("habit") && 
+         !m.tags?.includes("social_matrix") && 
+         !m.tags?.includes("family")))
+    )?.content || "";
     
     const parsedProfile = parseProfileMemory(personal);
 
