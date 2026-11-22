@@ -283,7 +283,7 @@ Use this fresh web information directly in your answer. Integrate these details 
   const systemInstruction = buildSystemPrompt(context, persona);
 
   const response = await generateContentWithFallback({
-    model: "gemini-3.6-flash",
+    model: "gemini-3.7-flash",
     contents,
     config: {
       responseMimeType: "application/json",
@@ -380,3 +380,35 @@ export async function generateImageFromPrompt(prompt: string) {
 
   return base64ImageBytes;
 }
+
+export async function generateSocraticMirror(context: string): Promise<string> {
+  const systemInstruction = `You are Pathfinder, the wise, authoritative yet warm and deeply trusted personal mentor. 
+You are drafting an elegant, deeply personal, and highly Socratic "Growth Letter" or "Contemplative Mirror" to the user based on their current life context, memory vault history, emotional states, and active goals.
+
+OBJECTIVE:
+Analyze the user's path across their psychological blocks, active loops, relationships, and progress. Write a profound, highly specific, and beautifully structured reflective letter that reads like a wise companion (drawing from Seneca, Viktor Frankl, Jiddu Krishnamurti, or Marcus Aurelius) contemplating their growth.
+
+CRITICAL DIRECTIVES:
+1. DO NOT speak in generic SaaS platitudes or give formulaic bullet-pointed advice.
+2. Structure it as an actual letter. Use elegant, high-contrast, Socratic prose.
+3. Be direct but deeply compassionate. Hold a mirror to their active loops, potential anxieties, and cognitive traps (such as overthinking, forced white-knuckle control, or drift).
+4. Integrate details of their stated goals, and refer to specific entities in their landscape if relevant.
+5. End with 1 or 2 piercing Socratic questions designed to ignite deep System 2 reflection, not rapid answering.
+6. Use elegant markdown formatting. Keep the total length around 250-350 words so it is digestible but profound.`;
+
+  const contents = [{
+    role: "user",
+    parts: [{ text: `Generate my Socratic Mirror of Growth based on this context:\n\n${context || "The user has not logged any history yet."}` }]
+  }];
+
+  const response = await generateContentWithFallback({
+    model: "gemini-3.7-flash",
+    contents,
+    config: {
+      systemInstruction,
+    }
+  });
+
+  return response.text || "Your path is clear. Continue to write, reflect, and walk forward in stillness.";
+}
+

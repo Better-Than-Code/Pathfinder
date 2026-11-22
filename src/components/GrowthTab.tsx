@@ -7,6 +7,7 @@ import { mentorService } from "../services/mentorService";
 import { focusService, FocusItem } from "../services/focusService";
 import { getMoodById } from "../constants";
 import { MoodChart } from "./GrowthWidgets/MoodChart";
+import { SocraticMirror } from "./GrowthWidgets/SocraticMirror";
 import { StrategicMilestones } from "./GrowthWidgets/StrategicMilestones";
 import { ActiveJournal } from "./GrowthWidgets/ActiveJournal";
 import { StatsGrid, GrowthStatsData } from "./GrowthWidgets/StatsGrid";
@@ -31,6 +32,7 @@ const valueToMood: Record<number, string> = {
 
 
 export default function GrowthTab() {
+  const [viewMode, setViewMode] = useState<"mirror" | "rhythm">("mirror");
   const [stats, setStats] = useState<GrowthStatsData>({
     totalReflections: 0,
     totalInsights: 0,
@@ -46,12 +48,14 @@ export default function GrowthTab() {
   const [currentInsightIndex, setCurrentInsightIndex] = useState(0);
   const [strategicMoves, setStrategicMoves] = useState<Memory[]>([]);
   const [activeFocus, setActiveFocus] = useState<FocusItem | null>(null);
+  const [allFocuses, setAllFocuses] = useState<FocusItem[]>([]);
 
   useEffect(() => {
     const memories = memoryService.getMemories();
     const history = mentorService.getSessionHistory();
     const focus = focusService.getFocusItems();
     
+    setAllFocuses(focus);
     if (focus.length > 0) {
       setActiveFocus(focus[0]);
     }
@@ -101,8 +105,34 @@ export default function GrowthTab() {
 
       <StatsGrid stats={stats} />
 
+      {/* Dynamic View Selector */}
+      <div className="flex justify-center gap-8 text-[10px] uppercase tracking-[0.25em] font-black pb-4 border-b border-natural-border/5">
+        <button
+          onClick={() => setViewMode("mirror")}
+          className={`pb-2 transition-all relative ${viewMode === "mirror" ? "text-natural-heading font-black" : "text-natural-muted/40 hover:text-natural-muted"}`}
+        >
+          The Socratic Mirror
+          {viewMode === "mirror" && (
+            <motion.div layoutId="activeGrowthView" className="absolute bottom-0 left-0 right-0 h-[2px] bg-natural-sage" />
+          )}
+        </button>
+        <button
+          onClick={() => setViewMode("rhythm")}
+          className={`pb-2 transition-all relative ${viewMode === "rhythm" ? "text-natural-heading font-black" : "text-natural-muted/40 hover:text-natural-muted"}`}
+        >
+          Emotional Rhythm
+          {viewMode === "rhythm" && (
+            <motion.div layoutId="activeGrowthView" className="absolute bottom-0 left-0 right-0 h-[2px] bg-natural-sage" />
+          )}
+        </button>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <MoodChart chartData={chartData} moodTrend={moodTrend} />
+        {viewMode === "mirror" ? (
+          <SocraticMirror />
+        ) : (
+          <MoodChart chartData={chartData} moodTrend={moodTrend} />
+        )}
 
         {/* Recent Wisdom */}
         <div className="lg:col-span-7 space-y-6">
@@ -176,7 +206,7 @@ export default function GrowthTab() {
 
         </div>
 
-        <ActiveJournal activeFocus={activeFocus} />
+        <ActiveJournal activeFocus={activeFocus} allFocuses={allFocuses} />
       </div>
 
       <div className="pt-8 border-t border-natural-border/10">

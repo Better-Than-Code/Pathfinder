@@ -60,11 +60,13 @@ export async function generateContentWithFallback(params: any): Promise<any> {
     throw new Error("Gemini API key not configured on server");
   }
 
-  const primaryModel = params.model || "gemini-3.6-flash";
+  const primaryModel = params.model || "gemini-3.7-flash";
   
   const flashModels = [
-    "gemini-3.6-flash",
+    "gemini-3.7-flash",
     "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-2.5-flash",
     "gemini-flash-latest"
   ];
   
@@ -89,8 +91,13 @@ export async function generateContentWithFallback(params: any): Promise<any> {
           break;
         }
 
-        if ((status === 503 || status === 502 || status === 504) && attempt === 0) {
-          const waitTime = 1200;
+        if (status === 503) {
+          console.warn(`[Gemini] Model ${modelName} is experiencing high demand (503). Skipping to next fallback model immediately...`);
+          break;
+        }
+
+        if ((status === 502 || status === 504) && attempt === 0) {
+          const waitTime = 1000;
           console.warn(`[Gemini] Transient error ${status} on ${modelName}. Retrying same model in ${waitTime}ms...`);
           await new Promise(resolve => setTimeout(resolve, waitTime));
           continue;

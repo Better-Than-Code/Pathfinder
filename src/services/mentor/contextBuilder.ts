@@ -6,6 +6,40 @@ export const contextBuilder = {
     // 1. Intelligent Context Retrieval: Only pull what's relevant to the current conversation
     let context = memoryService.getRelevantContext(prompt);
 
+    // 2. Sovereign Blueprint Grounding (Resolves "Semantic Amnesia"): Always inject key biological & biographical baseline
+    try {
+      const memories = memoryService.getMemories();
+      const profileMemory = memories.find(m => 
+        m.category === "personal" && 
+        (m.subCategory === "Profile" || 
+          (m.content.includes("Name:") && 
+           m.content.includes("Age:") && 
+           m.content.includes("Profession:") && 
+           !m.tags?.includes("habit") && 
+           !m.tags?.includes("social_matrix") && 
+           !m.tags?.includes("family")))
+      );
+
+      if (profileMemory) {
+        const lines = profileMemory.content.split("\n");
+        const extractedDetails = lines.filter(line => {
+          return line.startsWith("Name:") || 
+                 line.startsWith("Profession:") || 
+                 line.startsWith("Location:") ||
+                 line.startsWith("MissionStatement:") ||
+                 line.startsWith("CoreValues:") ||
+                 line.startsWith("SleepHabits:") ||
+                 line.startsWith("EnergyCycles:");
+        }).join("\n");
+
+        if (extractedDetails) {
+          context = `[SOVEREIGN_BLUEPRINT_GROUNDING]:\n${extractedDetails}\n\n${context}`;
+        }
+      }
+    } catch (err) {
+      console.error("[contextBuilder] Failed to ground demographics baseline:", err);
+    }
+
     // Supplement context with social landscape only when relevant
     const allPeople = socialService.getPeople();
     const lowerPrompt = prompt.toLowerCase();

@@ -5,8 +5,6 @@ import DailyBriefing from './HomeWidgets/DailyBriefing';
 import ReflectionCard from "./HomeWidgets/ReflectionCard";
 import VaultEcho from "./HomeWidgets/VaultEcho";
 import QuickActions from "./HomeWidgets/QuickActions";
-import DiscrepancyAlerts from './HomeWidgets/DiscrepancyAlerts';
-import { discrepancyDetector, DiscrepancyAlert } from '../services/mentor/discrepancyDetector';
 import React, { useState, useEffect, useRef, cloneElement, useContext } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -52,7 +50,6 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
   const [activeFocusId, setActiveFocusId] = useState<string | null>(null);
   const [isReflectionSubmitted, setIsReflectionSubmitted] = useState(false);
   const [isOpenReflectionSubmitted, setIsOpenReflectionSubmitted] = useState(false);
-  const [discrepancyAlerts, setDiscrepancyAlerts] = useState<DiscrepancyAlert[]>([]);
   const triggerAck = useContext(AckContext);
   
   
@@ -60,12 +57,6 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
 
   useEffect(() => {
     setFocusItems(focusService.syncWithMemoryVault());
-    
-    try {
-      setDiscrepancyAlerts(discrepancyDetector.detectDiscrepancies());
-    } catch (e) {
-      console.error("Discrepancy detection failed:", e);
-    }
 
     // Stochastic Resurfacing: Pick a random memory to echo on home
     const memories = memoryService.getMemories().filter(m => !m.isForgotten && m.category !== 'mood');
@@ -181,9 +172,6 @@ export default function HomeTab({ onStartChat, onNavigate }: HomeTabProps) {
           <h1 className="text-4xl md:text-5xl lg:text-6xl serif text-natural-heading leading-tight">Your choices define your landscape.</h1>
         </div>
       </header>
-
-      {/* Discrepancy Socratic Audits */}
-      <DiscrepancyAlerts alerts={discrepancyAlerts} onStartChat={onStartChat} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Daily Insight Section */}

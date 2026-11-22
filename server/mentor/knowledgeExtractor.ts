@@ -42,7 +42,7 @@ CONVERSATION:
 ${dialogue}`;
 
   const response = await generateContentWithFallback({
-    model: "gemini-3.6-flash",
+    model: "gemini-3.7-flash",
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     config: {
       responseMimeType: "application/json",
@@ -145,7 +145,7 @@ INSTRUCTIONS:
 Only extract if the information is explicitly provided or clearly implied by the user response. If the response is too brief or negative (e.g. "I don't want to talk about it"), return "none" for the category type.`;
 
   const response = await generateContentWithFallback({
-    model: "gemini-3.6-flash",
+    model: "gemini-3.7-flash",
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     config: {
       responseMimeType: "application/json",
@@ -246,7 +246,7 @@ Document Text:
 ${text.substring(0, 10000)}`;
 
         const response = await generateContentWithFallback({
-          model: "gemini-3.6-flash",
+          model: "gemini-3.7-flash",
           contents: prompt,
         });
         
@@ -304,7 +304,7 @@ RESPONSE FORMAT (Strict JSON):
 }`;
 
   const response = await generateContentWithFallback({
-    model: "gemini-3.6-flash",
+    model: "gemini-3.7-flash",
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     tools: [{ googleSearch: {} }],
     config: {

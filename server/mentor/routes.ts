@@ -5,7 +5,8 @@ import { getGeminiClient, parseGeminiError } from "../geminiClient.js";
 import { 
   generateOpeningMessage, 
   generateMentorResponse, 
-  generateImageFromPrompt 
+  generateImageFromPrompt,
+  generateSocraticMirror
 } from "./thoughtEngine.js";
 import { 
   parseMemoriesFromDialogue, 
@@ -39,6 +40,24 @@ mentorRouter.post("/opening", async (req, res) => {
       return res.status(503).json({ error: "Pathfinder is currently overwhelmed by the collective's thoughts. Please try again in a few moments." });
     }
     
+    res.status(status).json({ error: message });
+  }
+});
+
+// Socratic Mirror of Growth Letter
+mentorRouter.post("/mirror", async (req, res) => {
+  const { context } = req.body;
+  const gemini = getGeminiClient();
+  if (!gemini) {
+    return res.status(500).json({ error: "Gemini API key not configured on server" });
+  }
+
+  try {
+    const response = await generateSocraticMirror(context);
+    res.json({ text: response });
+  } catch (error: any) {
+    console.error("Socratic Mirror API Error:", error);
+    const { status, message } = parseGeminiError(error);
     res.status(status).json({ error: message });
   }
 });
